@@ -1,0 +1,6 @@
+id: mac
+label: Mac (remote ComfyUI)
+comfyui_url_env: COMFYUI_URL
+allowed_tiers: [smoke, preview]
+default_tier: preview
+notes: Use SSH tunnel to lab GPU; set COMFYUI_URL to http://127.0.0.1:8188

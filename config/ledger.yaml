@@ -1,0 +1,3 @@
+store_url_env: EVENTS_STORE_URL
+api_key_env: EVENTS_API_KEY
+spool_dir: data/spool

@@ -1,0 +1,86 @@
+# Film Workbench — local setup
+
+## Quick start (code)
+
+```bash
+cd IT-Capstone
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+# Edit .env — set EVENTS_API_KEY to a long random string
+chmod +x scripts/sync-events.sh
+```
+
+## Run services
+
+```bash
+export PYTHONPATH=src
+export REPO_ROOT=.
+
+# Terminal 1 — Events API
+uvicorn film_pipeline.events_server:app --host 127.0.0.1 --port 8788
+
+# Terminal 2 — Workbench UI
+uvicorn workbench.app:app --host 127.0.0.1 --port 8787
+```
+
+Open http://127.0.0.1:8787
+
+## ComfyUI + models (manual)
+
+1. Install [ComfyUI Wan 2.2](https://docs.comfy.org/tutorials/video/wan/wan2_2) on your GPU machine (`:8188`).
+2. Download **preview** weights (~18 GB total) from [Wan_2.2_ComfyUI_Repackaged](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged):
+   - `wan2.2_ti2v_5B_fp16.safetensors` → `models/diffusion_models/`
+   - `umt5_xxl_fp8_e4m3fn_scaled.safetensors` → `models/text_encoders/`
+   - `wan2.2_vae.safetensors` → `models/vae/`
+3. In ComfyUI, load the Wan 2.2 5B template, **Save (API Format)** → replace `workflows/wan22/ti2v_5b_smoke.json` in this repo.
+4. Set `COMFYUI_URL` in `.env` (use `ssh -L 8188:127.0.0.1:8188 user@lab-host` when driving remote ComfyUI from a Mac).
+
+## Ollama (agent mode)
+
+```bash
+ollama pull qwen2.5:7b
+```
+
+
+## Health checks
+
+`GET /api/health` on the workbench (`:8787`) reports HTTP reachability only:
+
+| Field | Meaning |
+|-------|---------|
+| `comfyui` | `GET {COMFYUI_URL}/system_stats` returned 200 |
+| `lm` | `GET {OLLAMA_URL}/api/tags` returned 200 |
+| `events_store` | Events API `/v1/health` returned 200 |
+
+No generation is required to validate Comfy or Ollama wiring.
+
+## Comfy output paths in events
+
+After a smoke run, `video_gen` events may include `output_path` inside the stored payload (flattened from `extra`). The workbench parses ComfyUI **history** best-effort: it walks `outputs[*].gifs`, `videos`, then `images` for the first filename. Workflow-specific node layouts may omit `output_path`; check ComfyUI's output folder or history JSON when missing.
+
+## Central events on another host
+
+Run `uvicorn film_pipeline.events_server:app` on Spark or your home PC; set every client's `EVENTS_STORE_URL` to that base URL (Tailscale recommended). Use the **same** `EVENTS_API_KEY` everywhere.
+
+## Spool sync
+
+If the Events API was down during a run, pending files remain under `data/spool/pending/`. Drain them with:
+
+```bash
+./scripts/sync-events.sh
+```
+
+Exit code `0` means no pending files remain.
+
+## Results tab (Ticket B)
+
+- **Tabs:** Direct (generate), Usage (events table), **Results** (proposal tables + Chart.js).
+- **Empty charts:** Normal until `video_gen` / `rubric_score` events exist or `data/eval/rubric-scores.csv` has rows.
+- **Figure 1:** `workbench/static/proposal/figure-1-workflow.png` is a **placeholder** (gray bar). Replace with an export from the team proposal PDF when available; update caption in `config/proposal/tables.yaml` if needed.
+- **Rubric:** Results form → `POST /api/rubric` appends CSV under `data/eval/` and emits `rubric_score` to the events store.
+- **Export:** Results → **Export report CSV** → `GET /api/reports/export.csv`.
+
+## Manual acceptance (operator)
+
+See [BUILD-workbench-phase1](../tickets/BUILD-workbench-phase1.md) section C2.

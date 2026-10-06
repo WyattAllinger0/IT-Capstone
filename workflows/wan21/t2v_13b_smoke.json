@@ -1,0 +1,13 @@
+{
+  "_comment": "Replace with ComfyUI-exported Wan 2.1 1.3B T2V workflow (API format).",
+  "1": {
+    "inputs": {
+      "text": "Smoke test scene",
+      "clip": ["2", 0]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Placeholder prompt node"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+id: "4090"
+label: Lab RTX 4090 (24 GB)
+comfyui_url_env: COMFYUI_URL
+allowed_tiers: [smoke, preview, standard, high]
+default_tier: standard

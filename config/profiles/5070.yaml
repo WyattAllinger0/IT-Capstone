@@ -1,0 +1,5 @@
+id: "5070"
+label: RTX 5070 (12 GB)
+comfyui_url_env: COMFYUI_URL
+allowed_tiers: [smoke, preview]
+default_tier: preview

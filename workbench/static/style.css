@@ -1,0 +1,178 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #e8e8e8;
+  background: #12141a;
+}
+
+body {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+h1 {
+  margin: 0 0 0.25rem;
+}
+
+.subtitle {
+  color: #9aa3b2;
+  margin-top: 0;
+}
+
+.panel {
+  background: #1c2030;
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+fieldset.metadata {
+  border: 1px solid #3a4256;
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+fieldset.metadata legend {
+  padding: 0 0.35rem;
+  color: #9aa3b2;
+  font-size: 0.9rem;
+}
+
+select,
+textarea,
+input {
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.5rem;
+  border-radius: 4px;
+  border: 1px solid #3a4256;
+  background: #0f1118;
+  color: inherit;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+button {
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  border: none;
+  background: #3d6cf5;
+  color: #fff;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #2f58d0;
+}
+
+pre {
+  overflow: auto;
+  background: #0f1118;
+  padding: 0.75rem;
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid #2a3144;
+}
+
+#summary {
+  margin-bottom: 0.75rem;
+  color: #b8c0d0;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+}
+
+.tab {
+  background: #2a3144;
+}
+
+.tab.active {
+  background: #3d6cf5;
+}
+
+.tab-panel[hidden] {
+  display: none;
+}
+
+.hint {
+  color: #9aa3b2;
+  font-size: 0.9rem;
+}
+
+.chart-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+@media (min-width: 720px) {
+  .chart-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.chart-card {
+  background: #0f1118;
+  border-radius: 6px;
+  padding: 0.75rem;
+}
+
+.chart-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.empty-msg {
+  color: #b8a060;
+  font-size: 0.85rem;
+  margin: 0 0 0.5rem;
+}
+
+.rubric-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+@media (min-width: 640px) {
+  .rubric-form {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.proposal-figure img {
+  max-width: 100%;
+  border-radius: 4px;
+  border: 1px dashed #3a4256;
+}
+
+.proposal-table {
+  margin-bottom: 1.25rem;
+}
+
+.proposal-table h3 {
+  margin-bottom: 0.5rem;
+}

@@ -1,0 +1,12 @@
+# Rough commercial / lab cost assumptions for quality–cost charts (not billing).
+currency: USD
+default_clip_seconds: 15
+
+gpu_usd_per_hour:
+  mac: 0.0
+  "5070": 0.35
+  "4090": 0.55
+  spark: 2.5
+
+# Fallback when host_profile is unknown
+default_gpu_usd_per_hour: 0.5

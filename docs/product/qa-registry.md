@@ -1,0 +1,25 @@
+# QA registry — IT-Capstone Film Stack
+
+> **Owner:** QA team. Feature builders read only.
+
+## Staleness config
+
+- process_flows_max_age_days: 21
+
+## P0 journeys (workbench)
+
+- id: J-P0-WB-001 | name: Workbench smoke generate + central event | roles: operator | automated: partial (API tests) | tests: tests/test_events_dedup.py, manual UI | sunny: ComfyUI up, workflow exported | rainy: missing workflow file → 400
+- id: J-P0-WB-002 | name: Spool sync without duplicate events | roles: operator | automated: tests/test_spool_ack.py | tests: sync-events.sh | sunny: API returns 201 then 200 duplicate on retry | rainy: pending spool until sync
+
+## P1 journeys
+
+_(none yet)_
+
+## Coverage policy
+
+- integration_smoke: Workbench health + events dedup via pytest
+- manual_only: ComfyUI clip quality, full Wan workflow export
+
+## QA history
+
+- last_qa_pass: — | verdict: — | branch: —
