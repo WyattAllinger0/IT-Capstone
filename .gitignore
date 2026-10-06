@@ -1,0 +1,39 @@
+# Cursor 
+.cursor/
+
+# Secrets 
+.env
+.env.local
+.env.*.local
+
+# Film Workbench runtime (events DB, spool, rubric CSV, model weights)
+data/
+
+# Stray SQLite outside data/
+*.db
+*-journal
+*-wal
+*-shm
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Test / type / lint tooling
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Logs
+*.log

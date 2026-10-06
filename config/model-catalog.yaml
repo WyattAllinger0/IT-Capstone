@@ -1,0 +1,58 @@
+# Model candidates for capstone comparison (workflows are placeholders until exported from ComfyUI).
+candidates:
+  wan22:
+    label: "Wan 2.2 TI2V 5B"
+    workflow: workflows/wan22/ti2v_5b_smoke.json
+    license: "Apache-2.0 (Comfy-Org repack)"
+    min_profiles: ["5070", "4090", "spark", "mac"]
+    vram_hint_gb: 12
+  ltx23:
+    label: "LTX-Video 2.3 (placeholder)"
+    workflow: workflows/ltx23/t2v_smoke.json
+    license: "Check upstream model card before use"
+    min_profiles: ["4090", "spark"]
+    vram_hint_gb: 16
+  hunyuan:
+    label: "Hunyuan Video (placeholder)"
+    workflow: workflows/hunyuan/t2v_smoke.json
+    license: "Check upstream model card before use"
+    min_profiles: ["4090", "spark"]
+    vram_hint_gb: 24
+
+tiers:
+  smoke:
+    label: "Wan 2.1 T2V 1.3B (smoke)"
+    wan_version: "2.1"
+    vram_hint_gb: 8
+    min_profiles: ["5070", "4090", "spark", "mac"]
+    workflow: workflows/wan21/t2v_13b_smoke.json
+  preview:
+    label: "Wan 2.2 TI2V 5B (preview)"
+    wan_version: "2.2"
+    vram_hint_gb: 12
+    min_profiles: ["5070", "4090", "spark", "mac"]
+    workflow: workflows/wan22/ti2v_5b_smoke.json
+  standard:
+    label: "Wan 2.2 TI2V 5B (standard / higher steps)"
+    wan_version: "2.2"
+    vram_hint_gb: 16
+    min_profiles: ["4090", "spark"]
+    workflow: workflows/wan22/ti2v_5b_smoke.json
+  high:
+    label: "Wan 2.2 14B (reduced res / GGUF)"
+    wan_version: "2.2"
+    vram_hint_gb: 24
+    min_profiles: ["4090", "spark"]
+    workflow: workflows/wan22/ti2v_5b_smoke.json
+  production:
+    label: "Wan 2.2 T2V 14B (production)"
+    wan_version: "2.2"
+    vram_hint_gb: 80
+    min_profiles: [spark]
+    workflow: workflows/wan22/ti2v_5b_smoke.json
+  production_i2v:
+    label: "Wan 2.2 I2V 14B (production)"
+    wan_version: "2.2"
+    vram_hint_gb: 80
+    min_profiles: [spark]
+    workflow: workflows/wan22/ti2v_5b_smoke.json

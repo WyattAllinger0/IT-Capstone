@@ -1,0 +1,5 @@
+id: spark
+label: DGX Spark
+comfyui_url_env: COMFYUI_URL
+allowed_tiers: [smoke, preview, standard, high, production, production_i2v]
+default_tier: production

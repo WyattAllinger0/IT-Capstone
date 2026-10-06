@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Film Workbench</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header>
+    <h1>Film Workbench</h1>
+    <p class="subtitle">Profile, usage tracking, capstone results</p>
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab active" data-tab="direct" role="tab">Direct</button>
+      <button type="button" class="tab" data-tab="usage" role="tab">Usage</button>
+      <button type="button" class="tab" data-tab="results" role="tab">Results</button>
+    </nav>
+  </header>
+
+  <section class="panel" id="health-panel">
+    <h2>Health</h2>
+    <pre id="health-out">Loading…</pre>
+  </section>
+
+  <div id="panel-direct" class="tab-panel active" role="tabpanel">
+    <section class="panel">
+      <h2>Generate</h2>
+      <label>
+        Host profile
+        <select id="profile"></select>
+      </label>
+      <label>
+        Wan tier
+        <select id="tier"></select>
+      </label>
+      <label>
+        Prompt / idea
+        <textarea id="prompt" rows="3" placeholder="Describe a short clip…"></textarea>
+      </label>
+      <label>
+        Seed (optional)
+        <input type="number" id="seed" placeholder="random" />
+      </label>
+      <fieldset class="metadata">
+        <legend>Run metadata (optional — stored on usage events)</legend>
+        <label>
+          Condition
+          <input type="text" id="condition" placeholder="e.g. baseline, agentic" />
+        </label>
+        <label>
+          Scene ID
+          <input type="text" id="scene_id" placeholder="e.g. scene-03" />
+        </label>
+        <label>
+          Attempt
+          <input type="number" id="attempt" min="1" placeholder="1" />
+        </label>
+        <label>
+          Prompting variant
+          <input type="text" id="prompting_variant" placeholder="e.g. short, director-note" />
+        </label>
+        <label>
+          Model candidate
+          <select id="model_candidate">
+            <option value="">— none —</option>
+          </select>
+        </label>
+      </fieldset>
+      <div class="actions">
+        <button type="button" id="btn-smoke">Smoke generate</button>
+        <button type="button" id="btn-agent">Plan + clip (Ollama)</button>
+      </div>
+      <pre id="gen-out"></pre>
+    </section>
+  </div>
+
+  <div id="panel-usage" class="tab-panel" role="tabpanel" hidden>
+    <section class="panel">
+      <h2>Usage (central events)</h2>
+      <div id="summary"></div>
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Type</th>
+            <th>Profile</th>
+            <th>Tier</th>
+            <th>Tokens</th>
+            <th>GPU s</th>
+            <th>Meta</th>
+          </tr>
+        </thead>
+        <tbody id="ledger-body"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <div id="panel-results" class="tab-panel" role="tabpanel" hidden>
+    <section class="panel">
+      <h2>Results — charts</h2>
+      <p class="hint">
+        Charts aggregate central events and <code>data/eval/rubric-scores.csv</code>.
+        With no data, empty states appear below (expected until rubric sessions and runs).
+      </p>
+      <div class="chart-grid">
+        <div class="chart-card">
+          <h3>Rubric by iteration</h3>
+          <p class="empty-msg" id="empty-rubric_by_iteration" hidden>No rubric scores yet.</p>
+          <canvas id="chart-rubric_by_iteration" height="180"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>Agentic vs direct (GPU s)</h3>
+          <p class="empty-msg" id="empty-agentic_vs_direct" hidden>No video_gen events yet.</p>
+          <canvas id="chart-agentic_vs_direct" height="180"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>Quality vs cost proxy</h3>
+          <p class="empty-msg" id="empty-quality_cost_per_minute" hidden>No GPU / rubric data yet.</p>
+          <canvas id="chart-quality_cost_per_minute" height="180"></canvas>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" id="btn-export-csv">Export report CSV</button>
+        <button type="button" id="btn-refresh-results">Refresh charts</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Record rubric score</h2>
+      <form id="rubric-form" class="rubric-form">
+        <label>Scene ID <input name="scene_id" required placeholder="scene-01" /></label>
+        <label>
+          Dimension
+          <select name="dimension" id="rubric-dimension" required>
+            <option value="">Loading…</option>
+          </select>
+        </label>
+        <label>Score (1–5) <input name="score" type="number" min="1" max="5" step="0.1" required /></label>
+        <label>Iteration <input name="iteration" type="number" min="1" value="1" /></label>
+        <label>Condition <input name="condition" placeholder="optional" /></label>
+        <label>Notes <input name="notes" placeholder="optional" /></label>
+        <button type="submit">Save rubric row + event</button>
+      </form>
+      <pre id="rubric-out"></pre>
+    </section>
+
+    <section class="panel" id="proposal-panel">
+      <h2>Proposal tables</h2>
+      <figure id="proposal-figure" class="proposal-figure" hidden>
+        <img id="proposal-figure-img" src="" alt="Workflow figure" />
+        <figcaption id="proposal-figure-caption"></figcaption>
+      </figure>
+      <div id="proposal-tables"></div>
+    </section>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+# Proposal table copy for Workbench Results (sync with team PDF when it changes).
+figure_1:
+  title: "Figure 1 — Agentic vs direct workflow"
+  image: static/proposal/figure-1-workflow.png
+  caption: >-
+    Planner (Ollama) optional path vs direct ComfyUI smoke; both emit usage events
+    for capstone comparison.
+
+table_1:
+  title: "Table 1 — Model candidates"
+  columns: [Candidate, VRAM hint, License, Notes]
+  rows:
+    - ["Wan 2.2 TI2V 5B", "~12 GB", "Apache-2.0 (repack)", "Primary team preview tier"]
+    - ["LTX-Video 2.3", "~16 GB", "Check model card", "Placeholder workflow"]
+    - ["Hunyuan Video", "~24 GB", "Check model card", "Spark / 4090 only"]
+
+timeline:
+  title: "Project timeline (high level)"
+  columns: [Phase, Window, Deliverable]
+  rows:
+    - ["Phase 1 — Workbench", "Weeks 1–4", "Usage tracking + smoke/agent paths"]
+    - ["Phase 2 — Comparison", "Weeks 5–8", "Rubric sessions + model A/B"]
+    - ["Phase 3 — Short film", "Weeks 9–12", "Selected pipeline + edit"]
+
+work_delegation:
+  title: "Work delegation"
+  columns: [Area, Owner, Notes]
+  rows:
+    - ["ComfyUI / GPU hosts", "Lab + Spark operators", "Models not in git"]
+    - ["Workbench / events", "Dev team", "Central SQLite events store"]
+    - ["Rubric scoring", "Full team", "Recorded via Results → rubric form"]

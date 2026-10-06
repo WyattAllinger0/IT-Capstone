@@ -1,0 +1,4 @@
+enabled_env: KULLA_ENABLED
+project_id: ""
+agent_id: workbench-planner
+notes: Enable when Kulla substrate is installed; set project_id from setup_session

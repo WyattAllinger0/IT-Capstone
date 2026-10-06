@@ -1,0 +1,17 @@
+# Team rubric dimensions (labels for Results UI and rubric_score events).
+scale:
+  min: 1
+  max: 5
+  label: "1 = poor, 5 = excellent"
+
+dimensions:
+  - id: narrative
+    label: Narrative coherence
+  - id: visual
+    label: Visual quality
+  - id: motion
+    label: Motion / temporal consistency
+  - id: prompt_fidelity
+    label: Prompt fidelity
+  - id: production_ready
+    label: Production readiness

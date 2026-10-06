@@ -1,0 +1,13 @@
+{
+  "_comment": "Replace this file by exporting API format from ComfyUI Wan 2.2 5B template. See docs/runbooks/workbench-local.md.",
+  "1": {
+    "inputs": {
+      "text": "A short smoke test clip, cinematic lighting",
+      "clip": ["2", 0]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Positive Prompt (placeholder — export full graph from ComfyUI)"
+    }
+  }
+}
