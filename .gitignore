@@ -9,6 +9,7 @@
 # Film Workbench runtime (events DB, spool, rubric CSV, model weights)
 data/
 
+
 # Stray SQLite outside data/
 *.db
 *-journal

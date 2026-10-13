@@ -58,20 +58,38 @@ def test_smoke_passes_metadata_to_comfy_client() -> None:
 
 def test_agent_passes_metadata_to_planner_and_comfy() -> None:
     client = TestClient(app)
-    with patch("workbench.app.ollama_client.plan_scene_prompt", return_value={"scene_prompt": "x"}) as mock_plan:
-        with patch("workbench.app.comfy_client.generate_smoke", return_value={"ok": True}) as mock_gen:
-            resp = client.post(
-                "/api/generate/agent",
-                json={
-                    "profile": "5070",
-                    "tier": "smoke",
-                    "idea": "sunset",
-                    "scene_id": "s9",
-                    "condition": "agentic",
-                },
-            )
+    with patch("film_pipeline.agent.workflow.ollama_client.ping", return_value=True):
+        with patch("film_pipeline.agent.workflow.comfy_client.ping", return_value=True):
+            with patch("film_pipeline.ollama_client.plan_scene_prompt", return_value={"scene_prompt": "x"}) as mock_plan:
+                with patch("film_pipeline.comfy_client.generate_smoke", return_value={"ok": True}) as mock_gen:
+                    resp = client.post(
+                        "/api/generate/agent",
+                        json={
+                            "profile": "5070",
+                            "tier": "smoke",
+                            "idea": "sunset",
+                            "scene_id": "s9",
+                            "condition": "agentic",
+                        },
+                    )
     assert resp.status_code == 200
     pk = mock_plan.call_args.kwargs
     assert pk["scene_id"] == "s9"
     assert pk["condition"] == "agentic"
     assert mock_gen.call_args.kwargs["scene_id"] == "s9"
+
+
+def test_agent_returns_504_on_comfy_timeout() -> None:
+    client = TestClient(app)
+    with patch("film_pipeline.agent.workflow.ollama_client.ping", return_value=True):
+        with patch("film_pipeline.agent.workflow.comfy_client.ping", return_value=True):
+            with patch("film_pipeline.ollama_client.plan_scene_prompt", return_value={"scene_prompt": "x"}):
+                with patch(
+                    "film_pipeline.comfy_client.generate_smoke",
+                    side_effect=TimeoutError("ComfyUI job x did not finish"),
+                ):
+                    resp = client.post(
+                        "/api/generate/agent",
+                        json={"profile": "5070", "tier": "smoke", "idea": "test"},
+                    )
+    assert resp.status_code == 504

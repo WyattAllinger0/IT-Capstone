@@ -12,6 +12,7 @@ from film_pipeline.settings import repo_root
 
 RUBRIC_CSV = "data/eval/rubric-scores.csv"
 RUBRIC_EVENT = "rubric_score"
+HUMAN_EFFORT_EVENT = "human_effort"
 
 CHART_IDS = frozenset(
     {
@@ -102,6 +103,35 @@ RUBRIC_CSV_FIELDS = [
     "notes",
     "event_id",
 ]
+
+
+def import_rubric_csv(text: str, path: Path | None = None) -> dict[str, int]:
+    """Parse external-viewer CSV (header row required) and append rows."""
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames:
+        raise ValueError("CSV must include a header row")
+    appended = 0
+    skipped = 0
+    for raw in reader:
+        if not any(str(v or "").strip() for v in raw.values()):
+            skipped += 1
+            continue
+        row = {k: (raw.get(k) or "").strip() for k in RUBRIC_CSV_FIELDS}
+        if not row.get("scene_id") or not row.get("dimension"):
+            skipped += 1
+            continue
+        try:
+            row["score"] = float(row.get("score") or 0)
+        except ValueError:
+            skipped += 1
+            continue
+        if not row.get("recorded_at"):
+            from datetime import datetime, timezone
+
+            row["recorded_at"] = datetime.now(timezone.utc).isoformat()
+        append_rubric_row(row, path=path)
+        appended += 1
+    return {"appended": appended, "skipped": skipped}
 
 
 def append_rubric_row(row: dict[str, Any], path: Path | None = None) -> None:
@@ -338,6 +368,16 @@ def export_report_csv(
                     "video_gen",
                     _event_field(e, "scene_id") or e.get("event_id", ""),
                     e.get("gpu_seconds", ""),
+                ]
+            )
+        elif e.get("event_type") == HUMAN_EFFORT_EVENT:
+            extra = e.get("extra") if isinstance(e.get("extra"), dict) else {}
+            minutes = e.get("effort_minutes") or extra.get("effort_minutes") or ""
+            writer.writerow(
+                [
+                    "human_effort",
+                    _event_field(e, "scene_id") or e.get("event_id", ""),
+                    minutes,
                 ]
             )
     return buf.getvalue()

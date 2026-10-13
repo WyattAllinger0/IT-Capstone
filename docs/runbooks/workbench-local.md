@@ -81,6 +81,17 @@ Exit code `0` means no pending files remain.
 - **Rubric:** Results form → `POST /api/rubric` appends CSV under `data/eval/` and emits `rubric_score` to the events store.
 - **Export:** Results → **Export report CSV** → `GET /api/reports/export.csv`.
 
+## Experiment metadata checklist (operator — Ticket E)
+
+Use this when running capstone A/B sessions (not automated by agents).
+
+1. **Prompting variants:** `config/prompting-variants.yaml` defines five PDF-aligned strategies. Workbench loads them on **Direct**, **Film**, and **Compare** (metadata on comparison events).
+2. **Scene ID convention:** Use one stable id per story beat (e.g. `capstone-s03`). For A/B, keep `scene_id` identical and change `prompting_variant` and/or `condition` between runs.
+3. **Conditions on emits:** `direct` (smoke), `agentic` (plan + clip / Film tab), `commercial` (external baseline tag), `comparison` (model batch). Usage table columns: condition, scene, candidate, variant.
+4. **Human effort:** Results → **Log human effort** → `POST /api/human-effort` (`human_effort` events). Confirm row appears in **Export report CSV**.
+5. **Rubric import (optional):** External viewer CSV with header matching `data/eval/rubric-scores.csv` → `POST /api/rubric/import` (append only).
+6. **Charts:** After tagged `video_gen` events exist, refresh **Results** → *Agentic vs direct* should split GPU seconds by condition (`agentic*` vs `direct`).
+
 ## Manual acceptance (operator)
 
 See [BUILD-workbench-phase1](../tickets/BUILD-workbench-phase1.md) section C2.

@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:7b"
     vlm_model: Optional[str] = None  # Ticket B rubric/scoring; defaults to ollama_model when unset
+    film_scene_max_attempts: int = 3
+    film_projects_dir: str = "data/film-projects"
+    ffmpeg_enabled: bool = True
 
 
 @lru_cache

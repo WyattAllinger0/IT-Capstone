@@ -29,4 +29,3 @@ python -m compileall src/film_pipeline workbench
 ./scripts/sync-events.sh
 ```
 
-Agent instructions: [AGENTS.md](AGENTS.md) · [context.md](context.md)

@@ -6,6 +6,7 @@ from typing import Any
 import httpx
 
 from film_pipeline.ledger import emit_llm_call
+from film_pipeline.prompting import planner_system_suffix
 from film_pipeline.settings import get_settings
 
 
@@ -24,17 +25,16 @@ def plan_scene_prompt(
 
     def _call() -> dict[str, Any]:
         url = settings.ollama_url.rstrip("/") + "/api/chat"
+        system_base = (
+            "You expand a short video idea into a single ComfyUI/Wan scene prompt. "
+            'Reply with JSON only: {"scene_prompt": string, "negative_prompt": string}'
+        )
+        system_base += planner_system_suffix(prompting_variant)
         body = {
             "model": settings.ollama_model,
             "stream": False,
             "messages": [
-                {
-                    "role": "system",
-                    "content": (
-                        "You expand a short video idea into a single ComfyUI/Wan scene prompt. "
-                        "Reply with JSON only: {\"scene_prompt\": string, \"negative_prompt\": string}"
-                    ),
-                },
+                {"role": "system", "content": system_base},
                 {"role": "user", "content": user_prompt},
             ],
         }

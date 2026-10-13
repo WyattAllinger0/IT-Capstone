@@ -1,0 +1,19 @@
+# Prompt sets for model comparison batches (operator runs on GPU hosts — not CI).
+default_set_id: smoke_one
+
+sets:
+  smoke_one:
+    label: "Single smoke prompt"
+    prompts:
+      - id: ocean-sunset
+        text: "Cinematic ocean waves at golden hour, slow camera push-in, film grain"
+        seeds: [42]
+  capstone_triplet:
+    label: "Three fixed seeds (capstone rubric scenes)"
+    prompts:
+      - id: scene-a
+        text: "Interior coffee shop, two friends talking, warm lighting, shallow depth of field"
+        seeds: [101, 202, 303]
+      - id: scene-b
+        text: "Rainy city street at night, neon reflections, pedestrian with umbrella"
+        seeds: [101, 202, 303]

@@ -37,6 +37,7 @@ def test_emit_video_gen_merges_pdf_metadata_into_extra(repo_tmp) -> None:
     assert extra.get("condition") == "baseline"
     assert extra.get("scene_id") == "s1"
     assert extra.get("model_candidate") == "wan22"
+    assert captured.get("tier") == "smoke"
 
 
 def test_emit_llm_call_merges_pdf_metadata_into_extra(repo_tmp) -> None:
