@@ -9,6 +9,13 @@
 # Film Workbench runtime (events DB, spool, rubric CSV, model weights)
 data/
 
+# Kulla — installed framework tree + runtime ledger (reinstall from release tar)
+kulla/framework/
+kulla/ledger/*.jsonl
+kulla/failures/
+kulla/audits/
+kulla/comm/
+
 # Stray SQLite outside data/
 *.db
 *-journal

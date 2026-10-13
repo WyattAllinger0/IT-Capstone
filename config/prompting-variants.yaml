@@ -1,0 +1,35 @@
+# Capstone PDF experiment dimensions — prompting strategies for A/B runs.
+# Referenced by Direct, Film (agentic plan step), and optional Compare metadata.
+
+default_variant: short
+
+variants:
+  - id: short
+    label: Short prompt
+    description: Minimal literal scene description (baseline).
+    planner_instruction: >-
+      Expand the idea into one concise scene_prompt (under 45 words). Prefer concrete nouns and one camera angle.
+
+  - id: director_note
+    label: Director note
+    description: Tone, intent, and emotional beat before visual detail.
+    planner_instruction: >-
+      Write scene_prompt as a director's note: lead with mood and story intent, then blocking and lighting in one paragraph.
+
+  - id: shot_list
+    label: Shot list
+    description: Sequential beats / shots in one clip.
+    planner_instruction: >-
+      Structure scene_prompt as a micro shot list (3–5 beats separated by semicolons), ending with overall style.
+
+  - id: cinematic_vocab
+    label: Cinematic vocabulary
+    description: Lens, lighting, and film-stock language.
+    planner_instruction: >-
+      Use explicit cinema vocabulary (lens mm, depth of field, key/fill, color grade) in scene_prompt; keep narrative hook in the first sentence.
+
+  - id: constraint_first
+    label: Constraints first
+    description: Hard constraints and negatives upfront (team bible alignment).
+    planner_instruction: >-
+      Start scene_prompt with must-include and must-avoid constraints from the user idea, then the visual description. Make negative_prompt thorough.

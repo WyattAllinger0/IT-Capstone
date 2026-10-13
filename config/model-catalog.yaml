@@ -4,6 +4,7 @@ candidates:
     label: "Wan 2.2 TI2V 5B"
     workflow: workflows/wan22/ti2v_5b_smoke.json
     license: "Apache-2.0 (Comfy-Org repack)"
+    report_tier: preview
     min_profiles: ["5070", "4090", "spark", "mac"]
     vram_hint_gb: 12
   ltx23:

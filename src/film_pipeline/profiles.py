@@ -123,3 +123,17 @@ def workflow_path_for_tier(tier_id: str) -> Path:
     tiers = load_tiers()
     tier = tiers[tier_id]
     return repo_root() / tier.workflow
+
+
+def workflow_path_for_candidate(candidate_id: str, config_dir: Path | None = None) -> Path:
+    candidates = load_candidates(config_dir)
+    if candidate_id not in candidates:
+        raise KeyError(f"Unknown candidate: {candidate_id}")
+    return repo_root() / candidates[candidate_id].workflow
+
+
+def candidate_report_tier(candidate_id: str, config_dir: Path | None = None) -> str | None:
+    data = _load_yaml(_catalog_path(config_dir))
+    raw = (data.get("candidates") or {}).get(candidate_id) or {}
+    tier = raw.get("report_tier")
+    return str(tier) if tier else None

@@ -13,6 +13,8 @@
     <nav class="tabs" role="tablist">
       <button type="button" class="tab active" data-tab="direct" role="tab">Direct</button>
       <button type="button" class="tab" data-tab="usage" role="tab">Usage</button>
+      <button type="button" class="tab" data-tab="film" role="tab">Film</button>
+      <button type="button" class="tab" data-tab="compare" role="tab">Compare</button>
       <button type="button" class="tab" data-tab="results" role="tab">Results</button>
     </nav>
   </header>
@@ -42,22 +44,40 @@
         <input type="number" id="seed" placeholder="random" />
       </label>
       <fieldset class="metadata">
-        <legend>Run metadata (optional — stored on usage events)</legend>
+        <legend>Experiment metadata (stored on usage events)</legend>
+        <p class="hint">
+          Use the same <strong>scene_id</strong> for A/B pairs (e.g. <code>capstone-s03</code>) and change
+          <strong>prompting variant</strong> or <strong>condition</strong> between runs. Convention:
+          <code>{story-slug}-s{NN}</code> (film planner scene ids like <code>s01</code> work too).
+        </p>
         <label>
           Condition
-          <input type="text" id="condition" placeholder="e.g. baseline, agentic" />
+          <select id="condition">
+            <option value="direct">direct — smoke / no planner</option>
+            <option value="agentic">agentic — plan + clip</option>
+            <option value="commercial">commercial — external baseline tag</option>
+            <option value="comparison">comparison — model batch tag</option>
+          </select>
         </label>
         <label>
           Scene ID
-          <input type="text" id="scene_id" placeholder="e.g. scene-03" />
+          <input type="text" id="scene_id" placeholder="e.g. capstone-s03" />
         </label>
+        <div class="ab-pair">
+          <label>A/B helper — shared scene id
+            <input type="text" id="ab_scene_base" placeholder="capstone-s03" />
+          </label>
+          <button type="button" id="btn-ab-apply">Apply to Scene ID</button>
+        </div>
         <label>
           Attempt
           <input type="number" id="attempt" min="1" placeholder="1" />
         </label>
         <label>
           Prompting variant
-          <input type="text" id="prompting_variant" placeholder="e.g. short, director-note" />
+          <select id="prompting_variant">
+            <option value="">— default —</option>
+          </select>
         </label>
         <label>
           Model candidate
@@ -74,6 +94,117 @@
     </section>
   </div>
 
+  <div id="panel-film" class="tab-panel" role="tabpanel" hidden>
+    <section class="panel">
+      <h2>Film project (agentic)</h2>
+      <p class="hint">
+        Concept → plan (Ollama) → approve → per-scene generate (ComfyUI) → evaluate (VLM) → decision.
+        State lives under <code>data/film-projects/</code>.
+      </p>
+      <label>
+        Title
+        <input type="text" id="film-title" placeholder="Capstone short" />
+      </label>
+      <label>
+        Concept
+        <textarea id="film-concept" rows="2" placeholder="One-line story idea…"></textarea>
+      </label>
+      <label>
+        Host profile
+        <select id="film-profile"></select>
+      </label>
+      <label>
+        Wan tier
+        <select id="film-tier"></select>
+      </label>
+      <label>
+        Condition
+        <select id="film-condition">
+          <option value="agentic" selected>agentic</option>
+          <option value="direct">direct</option>
+          <option value="commercial">commercial</option>
+          <option value="comparison">comparison</option>
+        </select>
+      </label>
+      <label>
+        Prompting variant
+        <select id="film-prompting-variant">
+          <option value="">— default —</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button type="button" id="btn-film-create">Create project</button>
+        <button type="button" id="btn-film-plan">Plan</button>
+        <button type="button" id="btn-film-approve">Approve plan</button>
+        <button type="button" id="btn-film-refresh">Refresh</button>
+      </div>
+      <pre id="film-status-out"></pre>
+    </section>
+    <section class="panel">
+      <h2>Story bible</h2>
+      <textarea id="film-bible-logline" rows="2" placeholder="Logline"></textarea>
+      <textarea id="film-bible-style" rows="2" placeholder="Visual style"></textarea>
+      <button type="button" id="btn-film-bible-save">Save bible</button>
+    </section>
+    <section class="panel">
+      <h2>Scenes</h2>
+      <div id="film-scenes"></div>
+    </section>
+  </div>
+
+  <div id="panel-compare" class="tab-panel" role="tabpanel" hidden>
+    <section class="panel">
+      <h2>Model comparison batch</h2>
+      <p class="hint">
+        Runs each selected candidate against prompts in <code>config/comparison-prompts.yaml</code>
+        via ComfyUI. Emits <code>model_comparison</code> events (see Usage tab).
+      </p>
+      <label>
+        Host profile
+        <select id="compare-profile"></select>
+      </label>
+      <label>
+        Prompt set
+        <select id="compare-prompt-set"></select>
+      </label>
+      <label>
+        Prompting variant (metadata on comparison events)
+        <select id="compare-prompting-variant">
+          <option value="">— none —</option>
+        </select>
+      </label>
+      <fieldset class="metadata">
+        <legend>Candidates</legend>
+        <div id="compare-candidates" class="checkbox-list">Loading…</div>
+      </fieldset>
+      <div class="actions">
+        <button type="button" id="btn-comparison-run">Run comparison</button>
+        <button type="button" id="btn-comparison-refresh">Refresh results</button>
+      </div>
+      <pre id="compare-run-out"></pre>
+    </section>
+    <section class="panel">
+      <h2>Comparison results (events)</h2>
+      <p class="hint">Rubric columns fill after scores are recorded on the Results tab (match scene / prompt id).</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Candidate</th>
+            <th>Tier</th>
+            <th>Prompt</th>
+            <th>Seed</th>
+            <th>Wall s</th>
+            <th>GPU s</th>
+            <th>Outcome</th>
+            <th>Mean rubric</th>
+          </tr>
+        </thead>
+        <tbody id="compare-results-body"></tbody>
+      </table>
+    </section>
+  </div>
+
   <div id="panel-usage" class="tab-panel" role="tabpanel" hidden>
     <section class="panel">
       <h2>Usage (central events)</h2>
@@ -87,7 +218,10 @@
             <th>Tier</th>
             <th>Tokens</th>
             <th>GPU s</th>
-            <th>Meta</th>
+            <th>Condition</th>
+            <th>Scene</th>
+            <th>Candidate</th>
+            <th>Variant</th>
           </tr>
         </thead>
         <tbody id="ledger-body"></tbody>
@@ -142,6 +276,20 @@
         <button type="submit">Save rubric row + event</button>
       </form>
       <pre id="rubric-out"></pre>
+    </section>
+
+    <section class="panel">
+      <h2>Log human effort</h2>
+      <p class="hint">Emits <code>human_effort</code> events (included in export CSV).</p>
+      <form id="human-effort-form" class="rubric-form">
+        <label>Scene ID <input name="scene_id" required placeholder="capstone-s03" /></label>
+        <label>Minutes <input name="effort_minutes" type="number" min="0.1" step="0.1" required /></label>
+        <label>Task <input name="task" required placeholder="e.g. rubric review, prompt rewrite" /></label>
+        <label>Condition <input name="condition" placeholder="optional" /></label>
+        <label>Notes <input name="notes" placeholder="optional" /></label>
+        <button type="submit">POST human effort</button>
+      </form>
+      <pre id="human-effort-out"></pre>
     </section>
 
     <section class="panel" id="proposal-panel">

@@ -42,7 +42,7 @@ Open http://127.0.0.1:8787
 ollama pull qwen2.5:7b
 ```
 
-Set `OLLAMA_URL` and `OLLAMA_MODEL` in `.env`. Optionally set `VLM_MODEL` when rubric/scoring uses a different vision model than the planner LLM. Keep `KULLA_ENABLED=false` until substrate is installed.
+Set `OLLAMA_URL` and `OLLAMA_MODEL` in `.env`. Optionally set `VLM_MODEL` when rubric/scoring uses a different vision model than the planner LLM. Install Kulla substrate: [kulla-substrate.md](kulla-substrate.md). Then set `KULLA_ENABLED=true` when desired.
 
 ## Health checks
 
@@ -81,6 +81,17 @@ Exit code `0` means no pending files remain.
 - **Figure 1:** `workbench/static/proposal/figure-1-workflow.png` is a **placeholder** (gray bar). Replace with an export from the team proposal PDF when available; update caption in `config/proposal/tables.yaml` if needed.
 - **Rubric:** Results form → `POST /api/rubric` appends CSV under `data/eval/` and emits `rubric_score` to the events store.
 - **Export:** Results → **Export report CSV** → `GET /api/reports/export.csv`.
+
+## Experiment metadata checklist (operator — Ticket E)
+
+Use this when running capstone A/B sessions (not automated by agents).
+
+1. **Prompting variants:** `config/prompting-variants.yaml` defines five PDF-aligned strategies. Workbench loads them on **Direct**, **Film**, and **Compare** (metadata on comparison events).
+2. **Scene ID convention:** Use one stable id per story beat (e.g. `capstone-s03`). For A/B, keep `scene_id` identical and change `prompting_variant` and/or `condition` between runs.
+3. **Conditions on emits:** `direct` (smoke), `agentic` (plan + clip / Film tab), `commercial` (external baseline tag), `comparison` (model batch). Usage table columns: condition, scene, candidate, variant.
+4. **Human effort:** Results → **Log human effort** → `POST /api/human-effort` (`human_effort` events). Confirm row appears in **Export report CSV**.
+5. **Rubric import (optional):** External viewer CSV with header matching `data/eval/rubric-scores.csv` → `POST /api/rubric/import` (append only).
+6. **Charts:** After tagged `video_gen` events exist, refresh **Results** → *Agentic vs direct* should split GPU seconds by condition (`agentic*` vs `direct`).
 
 ## Manual acceptance (operator)
 

@@ -65,6 +65,34 @@ def _pdf_metadata(**fields: Any) -> dict[str, Any]:
     return {k: fields[k] for k in PDF_METADATA_KEYS if k in fields and fields[k] is not None}
 
 
+def emit_model_comparison(
+    *,
+    candidate_id: str,
+    host_profile: str | None = None,
+    tier: str | None = None,
+    gpu_seconds: float | None = None,
+    wall_seconds: float | None = None,
+    outcome: str = "ok",
+    extra: dict[str, Any] | None = None,
+    **fields: Any,
+) -> dict[str, Any]:
+    meta = _pdf_metadata(**fields)
+    merged_extra: dict[str, Any] = dict(extra or {})
+    merged_extra.update(meta)
+    merged_extra.setdefault("model_candidate", candidate_id)
+    merged_extra.update({k: v for k, v in fields.items() if k not in PDF_METADATA_KEYS})
+    return emit(
+        "model_comparison",
+        host_profile=host_profile,
+        tier=tier,
+        model=candidate_id,
+        gpu_seconds=gpu_seconds,
+        wall_seconds=wall_seconds,
+        outcome=outcome,
+        extra=merged_extra,
+    )
+
+
 def emit_video_gen(
     *,
     tier: str,
@@ -87,6 +115,29 @@ def emit_video_gen(
         model=model or tier,
         gpu_seconds=gpu_seconds,
         wall_seconds=wall_seconds,
+        outcome=outcome,
+        extra=merged_extra,
+    )
+
+
+def emit_human_effort(
+    *,
+    host_profile: str | None = None,
+    effort_minutes: float,
+    task: str,
+    outcome: str = "ok",
+    extra: dict[str, Any] | None = None,
+    **fields: Any,
+) -> dict[str, Any]:
+    meta = _pdf_metadata(**fields)
+    merged_extra: dict[str, Any] = dict(extra or {})
+    merged_extra.update(meta)
+    merged_extra["effort_minutes"] = effort_minutes
+    merged_extra["task"] = task
+    merged_extra.update({k: v for k, v in fields.items() if k not in PDF_METADATA_KEYS})
+    return emit(
+        "human_effort",
+        host_profile=host_profile,
         outcome=outcome,
         extra=merged_extra,
     )
@@ -140,6 +191,8 @@ def emit(
         "hostname": socket.gethostname(),
         **fields,
     }
+    if tier is not None:
+        payload["tier"] = tier
     _write_pending(eid, payload)
     try:
         status, body = _post_event(payload)

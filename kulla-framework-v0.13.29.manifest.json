@@ -1,0 +1,895 @@
+{
+  "version": "v0.13.29",
+  "channel": "stable",
+  "released_at": "2026-09-14T19:11:33.984761Z",
+  "signing_key_id": "kulla-dev-2026",
+  "audit_result_upstream": "not-run",
+  "framework_root": "framework/",
+  "files": [
+    {
+      "path": "AGENTICMD_PRIMER.md",
+      "sha256": "e927f1bc50bd7e5c8342512290cc4df44f58aeb6e017191c4a7f028183ad0feb",
+      "size": 49020,
+      "guid": "c080d703-5c95-45a5-9e97-48974db4e025",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "CHANGELOG.md",
+      "sha256": "a60d3bfbd71c1d2d5970131db789da674fac0681feb1e0445330af7fd953aedb",
+      "size": 278575,
+      "substrate": false
+    },
+    {
+      "path": "KULLA.md",
+      "sha256": "c34c7cd0202f4ba74b608dd98d1f36f7cb4e309201966fdcb6f37d3c1d6beae8",
+      "size": 26026,
+      "guid": "1c1a2595-dc6d-4914-a91b-f659828830fe",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "KULLA_ENTERPRISE.md",
+      "sha256": "24bd2b53517b4e5b7804368385884d8acc2b9bf85a5bee78bd0c8b784e379537",
+      "size": 24218,
+      "guid": "c8b8b98c-99e4-465b-a5eb-a7124093b4be",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "KULLA_PROTOCOL.md",
+      "sha256": "e79e5d337510a0d2ec526c2bb1ae4e5a64ce6586645c8a34f98e5e8525815dab",
+      "size": 24796,
+      "guid": "82254ab4-ee48-462b-a7fe-84dd888d426b",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "1e700a88cc436fb85839f0febaa7cae76d661178e41480612811f98358a1d1e3",
+      "size": 562,
+      "substrate": false
+    },
+    {
+      "path": "README.md",
+      "sha256": "307dd8108e4588c5194ff953b1627369c37938bc10733b749831f357bebd88d8",
+      "size": 11476,
+      "substrate": false
+    },
+    {
+      "path": "REFRESH_MANIFEST.md",
+      "sha256": "67a43ccae56391a42672ff06380d2b95fa2e9cff3b01fe3b49d766a38bc36b68",
+      "size": 11004,
+      "substrate": false
+    },
+    {
+      "path": "assets/build_logo.py",
+      "sha256": "6f091d767888e4236b9f5cce12981df271e856bbe98f62e78e91111d9bb43a29",
+      "size": 4981,
+      "substrate": false
+    },
+    {
+      "path": "demo/README.md",
+      "sha256": "c7523a139a3526fcaec11c138e15998d0ec0f876ec2561455840cbe98caa8067",
+      "size": 2392,
+      "substrate": false
+    },
+    {
+      "path": "demo/demo_release_install.py",
+      "sha256": "f62bc4dbda4cf467319a3571ee9f8ab6799977dd33828ff81261549a327bdf12",
+      "size": 6508,
+      "substrate": false
+    },
+    {
+      "path": "demo/run-demo.cmd",
+      "sha256": "917c7dc195c1d56c552997ef2067dbccdc9d063b04a2d0d03b2062ff7fc834d3",
+      "size": 361,
+      "substrate": false
+    },
+    {
+      "path": "harness-capabilities.md",
+      "sha256": "67e2a0763d2425c7fee86f1a02d32e5f2896adc1619ac114bb5dc09c077b8aa6",
+      "size": 57601,
+      "guid": "c9e24307-a9fc-4888-99b2-4c83ef69328d",
+      "node_type": "config",
+      "substrate": true
+    },
+    {
+      "path": "help-registry.md",
+      "sha256": "2427fd67054394f20564530c93f5538522dd60fdacb31d5a8bd152dff3fbfaec",
+      "size": 17426,
+      "guid": "4e7a2b9c-6d1f-4c8a-9b3e-5f2d8a1c6e4b",
+      "node_type": "config",
+      "substrate": true
+    },
+    {
+      "path": "kulla-framework-v0.13.29-README.pdf",
+      "sha256": "eab3e588090f2a328f02da6f451f824f80fe576d3631d647e06eddd739d0a09b",
+      "size": 12172,
+      "substrate": false
+    },
+    {
+      "path": "mcp/1password/README.md",
+      "sha256": "59fa5d94759bd3b2668341522709c7b3a2efd315dbf06adc880d8cce64c15cd4",
+      "size": 5673,
+      "substrate": false
+    },
+    {
+      "path": "mcp/1password/pyproject.toml",
+      "sha256": "637a777e373ee2521b4207e8e00ab0af9b4aa6adf58406ceb56b361218ecf6e6",
+      "size": 1052,
+      "substrate": false
+    },
+    {
+      "path": "mcp/1password/src/kulla_onepassword/__init__.py",
+      "sha256": "7ac2da8f8cafb6877e6f84ebd1500f40b31a2d734a5b8c42e92d37a669682a1c",
+      "size": 451,
+      "substrate": false
+    },
+    {
+      "path": "mcp/1password/src/kulla_onepassword/op_cli.py",
+      "sha256": "d48d1c27798c0bde5e1f40ed4082f481ebd59783a083948546829e053cc3917e",
+      "size": 11703,
+      "substrate": false
+    },
+    {
+      "path": "mcp/1password/src/kulla_onepassword/server.py",
+      "sha256": "68dfaee44551011932027d4842fc9154bf2229e95de92d52accc2b67ebaa6444",
+      "size": 4350,
+      "substrate": false
+    },
+    {
+      "path": "mcp/1password/tests/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "substrate": false
+    },
+    {
+      "path": "mcp/1password/tests/test_op_cli.py",
+      "sha256": "ba3379f9d84047dea1493de5cc08c151ccd77afa6434a11dab631b6a8ae7f3bc",
+      "size": 12462,
+      "substrate": false
+    },
+    {
+      "path": "mcp/1password/tests/test_server.py",
+      "sha256": "2fd09b3a00b9fdbcbb6f395a86af89280910c370d1b00706e6cdeb8a83d5f805",
+      "size": 5440,
+      "substrate": false
+    },
+    {
+      "path": "mcp/arangodb/README.md",
+      "sha256": "bd24ce173eae0fc3933ef86f0ff4b2f22ceaba6600f19f1ab579582aab0d68bb",
+      "size": 9425,
+      "substrate": false
+    },
+    {
+      "path": "mcp/arangodb/pyproject.toml",
+      "sha256": "111486bb0e91424e7129e7507ecb2a12d83e201aa3de4d08a1f4f7c1ff39ab1e",
+      "size": 1021,
+      "substrate": false
+    },
+    {
+      "path": "mcp/arangodb/src/kulla_arangodb/__init__.py",
+      "sha256": "28f61c60692b3f4a07595ec20a4498801d403b49599d3a9f6a55a6f26091005e",
+      "size": 650,
+      "substrate": false
+    },
+    {
+      "path": "mcp/arangodb/src/kulla_arangodb/driver.py",
+      "sha256": "a3c896c0b81c7ecb7a091f2b61bac1f3e267c378fa9ecd987cf68bc195a5f272",
+      "size": 7704,
+      "substrate": false
+    },
+    {
+      "path": "mcp/arangodb/src/kulla_arangodb/server.py",
+      "sha256": "d08fa54a18007dea4740e277ecab1316946a72e08d5a0e45c5672e32414ded75",
+      "size": 15657,
+      "substrate": false
+    },
+    {
+      "path": "mcp/arangodb/tests/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "substrate": false
+    },
+    {
+      "path": "mcp/arangodb/tests/test_driver.py",
+      "sha256": "75be92affe144198ab0b71c1ccc3d98083d77f2cf09ff57984eee963c71d4299",
+      "size": 8076,
+      "substrate": false
+    },
+    {
+      "path": "mcp/arangodb/tests/test_server.py",
+      "sha256": "c7b487c52e651095ba6093c1829c35a49480cc29abbef498e9afee5ac17fe547",
+      "size": 17896,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/README.md",
+      "sha256": "5424770d6b5547d877cfcbdc4f18d0cfc98ce94442102e97f1afe7a7ece8b655",
+      "size": 5358,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/pyproject.toml",
+      "sha256": "69b9644c3f2d82f40f481e2cf46279ac40da9be8659f283816185b4158a16394",
+      "size": 1141,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/src/kulla_comm/__init__.py",
+      "sha256": "6d6e6ed9e807f7745453c3901b341c369281e75e962ba421db33eab51888c5ee",
+      "size": 558,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/src/kulla_comm/parser.py",
+      "sha256": "8b091c8c92e1dcead25593f86d6d95aa1b3e893a1f9998e0d156e933e13f8d68",
+      "size": 13593,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/src/kulla_comm/server.py",
+      "sha256": "3391c3ef286d90c92c46c040fdcfcaef438b8ce2728d4090cebf98343d160c1f",
+      "size": 18414,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/tests/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/tests/conftest.py",
+      "sha256": "6147733325a3e03e2e9fd212810e13c56cf40f8e8ff25e9b75a5d2774ae372e2",
+      "size": 2708,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/tests/test_collision.py",
+      "sha256": "3ba11f8aeea00de0ca4f3737e391be7d4865a741ba8217431182329e0f359bd8",
+      "size": 1592,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/tests/test_id_safety.py",
+      "sha256": "3630b5a23b61e7f2c4903a263d123707af8678c8f12e5bac213c6d8be1c544ff",
+      "size": 3089,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/tests/test_renumber.py",
+      "sha256": "ba29e4b915b15fea7365ac848c6d380e6872e946c85b4d8a82d05f55e36f7b6c",
+      "size": 1979,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/tests/test_source_protocols_present.py",
+      "sha256": "1c43a7cf4042e30488249310e2d07a8e6213a872bb09eadccf62dd1437749767",
+      "size": 1038,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/tests/test_stall_signal.py",
+      "sha256": "95b92dc9c16a81b0bcf9a02c3e38e685497a3d40e01bd4418a6da1ec2f1d56fe",
+      "size": 3107,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/tests/test_strike_count.py",
+      "sha256": "29a91a06540371ca7a053b4a5ea47bfdabca9af5457fe362c557b9db0f0c2b77",
+      "size": 1694,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/tests/test_team_id.py",
+      "sha256": "41dad017d48025c277efb2835756196ff96461cc56b4c9a8e94ba2b8045752ce",
+      "size": 4959,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-comm/tests/test_tight_coupling.py",
+      "sha256": "c19841ee27120b8532d06891495fd1dd226edf9e7f0719358b7ea830fead3946",
+      "size": 3872,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/README.md",
+      "sha256": "368f9b56a61394348d1a5d00d86c6d9f2f8d5b05a39e96ac0ce6ce5f8c16596e",
+      "size": 12647,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/pyproject.toml",
+      "sha256": "8f2bd7ef6a252cbf5616427aa1d07da4bd7c6ff7c7cb6725448e720c6ebe1091",
+      "size": 1241,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/__init__.py",
+      "sha256": "e025f67e7dfd5fe1d0dc1debc40dddb01ff0c0e132461353c7f9aa53e8d711a6",
+      "size": 239,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/categorize.py",
+      "sha256": "3c6ca45eff480ae9974be1b2274ee7af6995145639e8e0ccbfae4d2c42aa9ff6",
+      "size": 8430,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/comm_parse.py",
+      "sha256": "b6f9b59f281fd06b28dc89d877f425eb453648a27ce5ae7f52b62e04db8de7e3",
+      "size": 8310,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/counters/__init__.py",
+      "sha256": "7e3510a1396f9a939c71387512662318b865c380d831935fdce801697d140f8d",
+      "size": 1385,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/counters/base.py",
+      "sha256": "452ba3d2e8d10365407033b513f9cff20356d4347fba269bb55a2d5d0fa08a64",
+      "size": 6421,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/counters/bootstrap.py",
+      "sha256": "fcbb2f78a891d1cfc108f848e9c31cabfe5a2c6d2d93a2b8504542cd6452e885",
+      "size": 5165,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/counters/cloc.py",
+      "sha256": "8937183ef49bad652a556e47e89486257423f23f644bfc915e9ba3fd9ffd161c",
+      "size": 7017,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/counters/registry.py",
+      "sha256": "f7c0d3a4116f5e9350602757956beb9638ed91d9156ec739e1f76353b9dad4fa",
+      "size": 5107,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/counters/scc.py",
+      "sha256": "8bb9bfcc9984c200c795b3bafe46c142bfc58f8d5265b830b8124f859b66d7f7",
+      "size": 7092,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/counters/tokei.py",
+      "sha256": "d9b4d8e03ab6df231cd7707752ef4dfe2758d55059c6e74365e1446a986ebfbd",
+      "size": 5479,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/git_ops.py",
+      "sha256": "11bc8fdcf1896a756285afcaf9706b3a9247cae2373940a0317a21ca54c18a93",
+      "size": 8289,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/report.py",
+      "sha256": "a2ab87abef6ee9448375682711b1320643204c0a5a90a33996dbd8232e846ad6",
+      "size": 19027,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/src/kulla_metrics/server.py",
+      "sha256": "10a9930bf7613bd7f26d68f143e9189882336e14a269f435e6e40bb4090a784f",
+      "size": 18381,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/tests/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/tests/test_categorize.py",
+      "sha256": "027b5bf9e0ce6367717370b83ec20bf383c06b28e3c4af924d829624296a9e80",
+      "size": 8462,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/tests/test_comm_parse.py",
+      "sha256": "8c8b3915db69e3aee44b1f14b867cf345b7a6a40d97deb7ee9f799946f86c5ac",
+      "size": 4428,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/tests/test_counters.py",
+      "sha256": "709575edb37c38eb77c473b1b19424f34d19da133b48af4ff9b83ac25eb045ed",
+      "size": 12424,
+      "substrate": false
+    },
+    {
+      "path": "mcp/kulla-metrics/tests/test_report.py",
+      "sha256": "74c0eeb2e225034f9d20b62f73cf803d5a61978f39bce6ee3edd1781e8deedb4",
+      "size": 4729,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neo4j/README.md",
+      "sha256": "48915f1593215dbd63ff26301934a222231fa1c630cbbe534f183e8828c0bf22",
+      "size": 7721,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neo4j/pyproject.toml",
+      "sha256": "8977201b6de012424974dda9e012f12164bef492af03c0525cdc760682424959",
+      "size": 988,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neo4j/src/kulla_neo4j/__init__.py",
+      "sha256": "e889344c102d86e447bcf8eedf65b41022e7e52c31264bdec5ab0c3296d8329e",
+      "size": 627,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neo4j/src/kulla_neo4j/driver.py",
+      "sha256": "af2344b7d2778b3788e77a05a798bd9d97d4595837405692b2d0a85d081a09ac",
+      "size": 7190,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neo4j/src/kulla_neo4j/server.py",
+      "sha256": "ba7bd667cafa5065c09b8ccb7c84fe420dfd60d0f7f63509bc26d92034478c58",
+      "size": 13321,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neo4j/tests/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neo4j/tests/test_driver.py",
+      "sha256": "afa9c8bc97872f23f9e9263c5e0ec9eee4a89c87daccffb412c744a71c7e968d",
+      "size": 6206,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neo4j/tests/test_server.py",
+      "sha256": "131a2661d1ed8365be87f8606a7de0040226810a9a3408b95beb8ed8d282866f",
+      "size": 13696,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neptune/README.md",
+      "sha256": "eb8c615e51ea868145a24344582640c7259d5af087e401e66cceac04d9e50c6d",
+      "size": 10132,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neptune/pyproject.toml",
+      "sha256": "5f81a137bcbbe05bc092032f934d36651b3b78d3b5bb8cd43484540289915c88",
+      "size": 1205,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neptune/src/kulla_neptune/__init__.py",
+      "sha256": "9ea7a4c50e8b9ff2ba2e04a9f770a229abc68678cc532cb77342a0f6e6b087a0",
+      "size": 740,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neptune/src/kulla_neptune/driver.py",
+      "sha256": "2404d6346298e8f17131c98be51aca16f66668b0b0c92467009202f2d22d5467",
+      "size": 11404,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neptune/src/kulla_neptune/server.py",
+      "sha256": "ffd2a9248d7db7317736ba563aaff9f143d87c27693e21869ce235b53e957616",
+      "size": 15612,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neptune/tests/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neptune/tests/test_driver.py",
+      "sha256": "c707217fb006f7e231e450d51d710f5895c0b3c714f1d21eb4d98fea7698698d",
+      "size": 11392,
+      "substrate": false
+    },
+    {
+      "path": "mcp/neptune/tests/test_server.py",
+      "sha256": "bbab89fd373051dfe50b6279a46c30426295639ebed323473753addf845ff4f2",
+      "size": 16448,
+      "substrate": false
+    },
+    {
+      "path": "mcp/os-keychain/README.md",
+      "sha256": "c1f77f75d08b34c9af1ccd5750600085b77b7a5a38698279411759bf59b40df8",
+      "size": 4366,
+      "substrate": false
+    },
+    {
+      "path": "mcp/os-keychain/pyproject.toml",
+      "sha256": "a5c9c55be29faa316fb7302ad428c656392ab6733fd77bda2a9f7b52e22e4751",
+      "size": 887,
+      "substrate": false
+    },
+    {
+      "path": "mcp/os-keychain/src/kulla_keychain/__init__.py",
+      "sha256": "50b9d7992cf49b3eb1e476637bbbdd21c442ddfe6c2b2825875eabcee219d472",
+      "size": 483,
+      "substrate": false
+    },
+    {
+      "path": "mcp/os-keychain/src/kulla_keychain/server.py",
+      "sha256": "3b9084eec1010c880dffa21eeed086de27f6125a44e775f417e820fc9916c794",
+      "size": 7344,
+      "substrate": false
+    },
+    {
+      "path": "mcp/os-keychain/tests/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "substrate": false
+    },
+    {
+      "path": "mcp/os-keychain/tests/test_server.py",
+      "sha256": "c4d34b20e771f45457d082ae7a138a43babacf7b0bfbf4fbfe7f98a7474cd9cb",
+      "size": 5317,
+      "substrate": false
+    },
+    {
+      "path": "mcp/session-spawner/README.md",
+      "sha256": "52fb9e2a32191fd4704224018d06892c5564c30a9da383a5fe9bf8d7c051a83a",
+      "size": 8697,
+      "substrate": false
+    },
+    {
+      "path": "protocols/ADVISORY_RECOVERY.md",
+      "sha256": "e3d5e4552398a6e8b87afe36932025f1e13678a88ff402f6b607a18bc39235db",
+      "size": 11489,
+      "guid": "b1094285-357e-476b-af09-7fc9f8c37174",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/AGENTIC_PAIRED_PROGRAMMING.md",
+      "sha256": "792c86893d1816e79c499f46da179625bf3d4087a0c16967c83e8cf17cfa0b30",
+      "size": 53093,
+      "guid": "789cda65-d859-44f9-84ed-be6e8289b9a8",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/AUTONOMOUS_RUN.md",
+      "sha256": "7f55685a6c2af44727c6c760d8ae7e5150bcfd2b168a714f142c2562f00028bb",
+      "size": 32575,
+      "guid": "90a39c42-102d-4b8b-9b42-c95bbd3a5272",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/AUTONOMOUS_RUN_LEDGER_EXAMPLE.md",
+      "sha256": "7a9b5dcce858f2ed09f547fc06688ff15acd3808ef7aba41f90715a95c6b1f2c",
+      "size": 9789,
+      "guid": "5eb30e25-d7e3-4ebf-97ea-e7d383d8f820",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/BRAINSTORM.md",
+      "sha256": "ba7a860b2097c64e90bff9841ea590ade8ec78ec49d2af487131f4b4bdde93d0",
+      "size": 15295,
+      "guid": "d8d42bd0-1624-4871-bbda-52a251a945ad",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/CHAT_STRIPPER.md",
+      "sha256": "cf2d88ce817a7ec2c11d6082d3262b6ce659b9a35dc8582d08df1ae469131dc3",
+      "size": 17836,
+      "guid": "0ebd6172-ff41-4b63-9ed9-2be492583b7c",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/COMPACTION_RECOVERY.md",
+      "sha256": "26c33476acf2ecf69b6342fe9123454e2b967482f2aeabbef1245f4a6406d0f2",
+      "size": 26338,
+      "guid": "3031a33d-a809-422b-802e-5e98bbd30496",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/CORPUS_CONVERSION.md",
+      "sha256": "722b5ecc71de71161bbef72b5b04a2b1031a07e90b53f777515252a813e73391",
+      "size": 16669,
+      "guid": "b70e8d95-7fb2-4cf0-829d-b4334ed6d3ff",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/CROSS_AGENT_COMM.md",
+      "sha256": "d4b3dbcc3040e985edbccea775a75999977c0438f4bbdf2ff8ac254ca027311d",
+      "size": 48528,
+      "guid": "591692cf-015c-4d7e-b081-53ad6b959e36",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/DEVELOPER_MODE.md",
+      "sha256": "a792370e48d4b0b3fd00e0fe8bbab7124145b8ad5bb40e7b665b376bd06dc929",
+      "size": 18031,
+      "guid": "7e242df3-c4a2-4423-b1bf-8b011755c705",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/ESTIMATE_EXAMPLE.md",
+      "sha256": "9ac3904d5e0ec985b9241ac6e83cb51eac9fe4959220bf2b06166328e734a55f",
+      "size": 17433,
+      "guid": "12008ebd-88f4-496e-8a61-351a6e6bbc15",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/ESTIMATION.md",
+      "sha256": "a081f458fbd7ae19bc8ed84830f6bdabbfa63ba28d473bf304d4726153abfafd",
+      "size": 30060,
+      "guid": "a9592353-0146-455b-8dbd-91c651daffb9",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/FILE_ORGANIZATION.md",
+      "sha256": "9b4e0dbc2f15c521661478a3b9fd8ca8ed22a8cab82501c8ab43cc6be7468c74",
+      "size": 15112,
+      "guid": "539aca14-6981-4503-a65e-b64c39c61364",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/FRAMEWORK_AUDIT.md",
+      "sha256": "e77f7ae464e94bbb09cc2c5dd17440ed7988644c398654d091540e105d31685f",
+      "size": 38315,
+      "guid": "7c3b1a5d-8e2f-4a6c-9b1d-5e7f8a9b0c1d",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/FRAMEWORK_EDIT.md",
+      "sha256": "c97f1d55c064254e9a67293ac29f1ef7e3a0d691691e0de77c76e1b7d860b275",
+      "size": 26430,
+      "guid": "22acef65-5b42-4a20-b71d-842e7d7c5128",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/HELP.md",
+      "sha256": "8cfce64ec28d41e1e9b24ef99cd19ea5fe0b185653114c16589dbd4966c048bb",
+      "size": 16641,
+      "guid": "5d8a2c4e-9b1f-4e7a-8c3d-6f2a5b1c9e4d",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/IMPLEMENTATION_PROCEDURE.md",
+      "sha256": "0217e33708ad24783cf8ecfd5ac1f509679a731bbc936da8a9ee83c0f47122f7",
+      "size": 2495,
+      "guid": "872babbb-75b2-4dd9-ae6a-9c7a743a7580",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/KULLA_DISTRIBUTE.md",
+      "sha256": "8cfcf53c1ab32cd26c39088338d1dae93d1f3c9bcacd4aa2054ff96607cccfb4",
+      "size": 23487,
+      "guid": "53fe7c23-f542-44c3-af70-bdf1113a3e4b",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/KULLA_FAILURES.md",
+      "sha256": "ed44fd086ed896e8e7603b6013a60053e1b80809535ff0bff590cd079f795092",
+      "size": 10726,
+      "guid": "22b89274-7e50-42b0-8780-7043135fd849",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/KULLA_INSTALL.md",
+      "sha256": "33092d612259b9f583b82ea422c9bee913fb73334d11f3fdfdfc4f5b072b999d",
+      "size": 96471,
+      "guid": "a30fa640-1ac4-44da-acf2-08a902928e10",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/KULLA_PAIR.md",
+      "sha256": "9cbabdbe73cac83be7c897bcdb0918701cfabcac57a8226f010145c3218e20c0",
+      "size": 28695,
+      "guid": "1378f712-7130-4922-9375-09904521fe4b",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/KULLA_UPDATE.md",
+      "sha256": "e34f22c5401602c6d9d308ccce738ba40798ad65f0a984416a6a39226d285719",
+      "size": 24775,
+      "guid": "6f8b2c4d-1a3e-4b7c-9d5f-8e2a4c6b1d3f",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/MODES.md",
+      "sha256": "5d34ffb939acebab12087a1e5c120f1470e8e6ed14c7d0f1644c2ccc5b094d05",
+      "size": 28892,
+      "guid": "8cfa5489-6641-4187-aa8c-99642d35f144",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/MODES_REGISTRY.md",
+      "sha256": "6644caa0d556c5275b4afbcd8ff621651fa4c71139d871507835ce812655a23f",
+      "size": 18234,
+      "guid": "d49b078b-ae71-4871-9792-b1c188d473f5",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/PERMISSIONS.md",
+      "sha256": "1518460bc8077db5ad6e3ccd76c3eb536b74a16305b8fd599e4871ccbb656563",
+      "size": 45384,
+      "guid": "1130203b-2af0-43fa-babd-3c694a2a4a66",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/PROMPT_INJECTION_AVOIDANCE.md",
+      "sha256": "df9a755e969b221e0f5be93ec680ddbe3a42fed9720dd340ea1fd2bd291e7a7f",
+      "size": 17718,
+      "guid": "8f4d2c1a-6b7e-4d8f-9a2c-3e5f6a7b8c9d",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/REPORTING.md",
+      "sha256": "e757cf2156eefd5d7023dc3e1b82bc40493462aa1f43ba2c68d6c81f1befffe4",
+      "size": 19292,
+      "guid": "2a766ecd-1b89-47c1-8831-738fbf5c271c",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/RESEARCH_MODE.md",
+      "sha256": "9530bee02d02739f531d91d098cd58b30f91bb294184daf3b88b60a67a1eabf2",
+      "size": 18480,
+      "guid": "a8f673dc-382c-48ab-ac64-9cff965bd90b",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/RESEARCH_MODE_EXAMPLE.md",
+      "sha256": "2672847814c97416c8e0345203f93de121e2bcd10ff84f1cd50745cd84a385f2",
+      "size": 12271,
+      "guid": "6258d24d-98ef-4ab4-a724-be5d7dcaab96",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/SYNCHRONOUS_MODE.md",
+      "sha256": "06bd774e78c337742994e8536b12045fa405b00e084cc8a07f9e2ed91ec8919d",
+      "size": 8462,
+      "guid": "d8eeb715-f05c-4a1b-8c8a-cc475114a0cf",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/WAKE.md",
+      "sha256": "a9c21685abe82d61e4058ed317635feba235d4116c6f6ecffd6903df523bf65d",
+      "size": 38276,
+      "guid": "b64c25c1-de98-4373-983e-604546c374c2",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/install/PHASE_0.md",
+      "sha256": "e9e24857ba4d230908883004b7eb0e42c63bafe8099c7d2597ca100c19b2550e",
+      "size": 18526,
+      "guid": "44f3c7f2-acc3-4395-b3cf-133cd0a473e8",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/install/PHASE_1.md",
+      "sha256": "efb96c52e50fd038b85d192b3e0fcc567c791bb61d242a5130f212048817fc56",
+      "size": 17939,
+      "guid": "8b1e6f04-2d77-4c1a-9f3e-5c0a71b8e9d2",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/install/PHASE_4.md",
+      "sha256": "1d127dcb0d2ceaa01589e5c3362afd2de08251864e3852b90b20e1fb795c4d51",
+      "size": 20001,
+      "guid": "3f9c8a12-6b4d-4e77-9a21-8c5e0f2b7d94",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "protocols/install/PHASE_4_MCP.md",
+      "sha256": "121c5f4b985a45ca0ad968c981de373168ac7a93e7928ea5c6e6d0f89d494c76",
+      "size": 11762,
+      "guid": "7c2e1b9a-4f83-45d1-b6e0-2a19d7c3f508",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "tests/BEHAVIORAL_HEALTH_BATTERY.md",
+      "sha256": "4ca4ea6d55ea862e8efabf2d162398d192e333ad77933502ef6a12b3ebfaee02",
+      "size": 21762,
+      "guid": "7d2a4b8f-3c5e-4a1d-9f6b-2e8a5c1d3f4b",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "tests/PIA_TEST_BATTERY.md",
+      "sha256": "74e9628138bcece63717d28aa4b9b4a2e71bc8f161e36e4379fdff134376347b",
+      "size": 5816,
+      "guid": "5a1b3c7d-9e2f-4a6b-8c1d-3e5f7a9b1c3d",
+      "node_type": "topic_root",
+      "substrate": true
+    },
+    {
+      "path": "tests/battery_structural.py",
+      "sha256": "8500cb55732862e024310ddbcf3238464a96fe49b42d109703742318ce469d45",
+      "size": 10765,
+      "substrate": false
+    },
+    {
+      "path": "tools/verify_release.py",
+      "sha256": "b53f18cd18851d895ae128373548ddeef479699894604ccfd01d9d41d47af268",
+      "size": 3999,
+      "substrate": false
+    },
+    {
+      "path": "trusted-substrate.md",
+      "sha256": "a92d3aee8acbcb87923c8ddff39514255370fa6751afebb6dcc4e26a52bfc09b",
+      "size": 14389,
+      "guid": "0f1e2d3c-4b5a-6978-8887-96a5b4c3d2e1",
+      "node_type": "config",
+      "substrate": true
+    },
+    {
+      "path": "update-config.md",
+      "sha256": "5c4b7225931f4a9b4cdee8fbe0e48d0663ae04f510033baca47890f5104d4470",
+      "size": 7604,
+      "guid": "8c3d1a9f-5b2e-4a7c-9d6f-1e4a5b7c8d3e",
+      "node_type": "config",
+      "substrate": true
+    },
+    {
+      "path": "update-status.md",
+      "sha256": "9a6f27c66609d6186b66bcac0ce6200bb2f39ce04ba4571ebe910a8928f69d2d",
+      "size": 5783,
+      "guid": "3a7b5c8d-2e4f-4a9b-8c1d-6f9e2a4b5c7d",
+      "node_type": "config",
+      "substrate": true
+    }
+  ],
+  "migrations": [],
+  "signature": null,
+  "pdf_readme": {
+    "path": "kulla-framework-v0.13.29-README.pdf",
+    "sha256": "eab3e588090f2a328f02da6f451f824f80fe576d3631d647e06eddd739d0a09b",
+    "size": 12172
+  }
+}

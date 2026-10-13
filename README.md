@@ -29,4 +29,4 @@ python -m compileall src/film_pipeline workbench
 ./scripts/sync-events.sh
 ```
 
-Agent instructions: [AGENTS.md](AGENTS.md) · [context.md](context.md)
+Kulla kernel: [AGENTS.md](AGENTS.md) · Product briefing: [context.md](context.md) · Substrate: [docs/runbooks/kulla-substrate.md](docs/runbooks/kulla-substrate.md)

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "kulla-studio": {
+      "command": "/Applications/Kulla Studio.app/Contents/MacOS/ks-mcp",
+      "args": []
+    }
+  }
+}

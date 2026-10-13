@@ -1,4 +1,10 @@
 enabled_env: KULLA_ENABLED
+# Register repo in Kulla Studio, then set project_id to the studio project id (e.g. p3).
 project_id: ""
 agent_id: workbench-planner
-notes: Enable when Kulla substrate is installed; set project_id from setup_session
+substrate_root: kulla
+framework_version: v0.13.29
+release_tar: kulla-framework-v0.13.29.tar
+release_manifest: kulla-framework-v0.13.29.manifest.json
+install_script: scripts/install-kulla-framework.sh
+worklog: kulla/ledger/workbench-sessions.jsonl
