@@ -10,9 +10,10 @@ table_1:
   title: "Table 1 — Model candidates"
   columns: [Candidate, VRAM hint, License, Notes]
   rows:
-    - ["Wan 2.2 TI2V 5B", "~12 GB", "Apache-2.0 (repack)", "Primary team preview tier"]
-    - ["LTX-Video 2.3", "~16 GB", "Check model card", "Placeholder workflow"]
-    - ["Hunyuan Video", "~24 GB", "Check model card", "Spark / 4090 only"]
+    - ["Wan 2.1 T2V 1.3B", "~8 GB", "Apache-2.0 (repack)", "5070 dev / fast iteration"]
+    - ["Wan 2.2 TI2V 5B", "~12 GB", "Apache-2.0 (repack)", "Primary preview tier (5070 + Spark)"]
+    - ["LTX-Video 2.3", "~32 GB", "Check model card", "Spark only (Phase 1 primary)"]
+    - ["Hunyuan Video", "~24 GB", "Check model card", "Spark backup candidate"]
 
 timeline:
   title: "Project timeline (high level)"

@@ -113,6 +113,18 @@ td {
   color: #b8c0d0;
 }
 
+.rubric-dimension-list {
+  margin: 0.5rem 0 1rem;
+  padding-left: 1.25rem;
+  color: #c8d0e0;
+  font-size: 0.9rem;
+  max-width: 52rem;
+}
+
+.rubric-dimension-list li {
+  margin-bottom: 0.35rem;
+}
+
 .tabs {
   display: flex;
   gap: 0.5rem;

@@ -1,54 +1,94 @@
 # Model comparison batch (operator)
 
-Software path: Workbench **Compare** tab → `POST /api/comparison/run`. The agent and CI **do not** run ComfyUI on lab GPUs.
+Software path: Workbench **Compare** tab → `POST /api/comparison/run`. CI does not run ComfyUI on GPUs.
+
+**Hardware (Team 8):** RTX **5070** (12 GB) for dev and Wan 1.3B / 5B; **DGX Spark** for LTX-2.3, Hunyuan, and large Wan tiers. The proposal PDF still mentions RTX 4090; document **5070 as the actual consumer host** in slides and memos.
 
 ## Prerequisites
 
-1. ComfyUI running on the GPU host (`COMFYUI_URL`, often `:8188`).
-2. Workbench + Events API running ([workbench-local.md](./workbench-local.md)).
-3. Real workflow JSON under `workflows/` for each candidate you will select.
+1. ComfyUI on the GPU machine (`COMFYUI_URL`, default `:8188`).
+2. Events API (`:8788`) and Workbench (`:8787`) — see [workbench-local.md](./workbench-local.md).
+3. Real workflow JSON under `workflows/` (export API format from ComfyUI; not placeholders).
+4. `.env` with `FILM_STACK_PROFILE=5070` on the 5070 PC (or `spark` on Spark).
 
-## Map candidates to tiers
+## Automated vs manual
+
+| Step | Who |
+|------|-----|
+| Loop candidates × prompts × seeds, Comfy queue/wait, emit `model_comparison` | **Workbench** (Run comparison) |
+| Wall time, peak VRAM (`nvidia-smi` poll), clip metadata from workflow | **Workbench** |
+| Refresh Compare table, **Export Phase 1 CSV** | **Workbench** |
+| Install Comfy, download weights, export workflows, start 3 services | **Operator** |
+| Watch clips, rubric scores (Score button on Compare row) | **Operator** (+ 2nd reviewer if available) |
+| Spark leg: second **Run comparison** with profile `spark` | **Operator** on Spark |
+
+## Candidates by profile
 
 Edit [`config/model-catalog.yaml`](../../config/model-catalog.yaml):
 
-| Field | Purpose |
-|-------|---------|
-| `candidates.<id>.workflow` | API-format workflow path |
-| `candidates.<id>.report_tier` | Tier label on `model_comparison` events (e.g. `preview`) |
-| `candidates.<id>.min_profiles` | Which host profiles may run this candidate |
-
-Placeholders (`ltx23`, `hunyuan`) stay until you export workflows into `workflows/ltx23/` and `workflows/hunyuan/`.
+| Profile | Candidates |
+|---------|------------|
+| `5070` | `wan21`, `wan22` |
+| `spark` | `wan21`, `wan22`, `ltx23`, `hunyuan` |
 
 ## Prompt sets
 
-Edit [`config/comparison-prompts.yaml`](../../config/comparison-prompts.yaml). Each prompt lists one or more **seeds**. One sub-run is executed per `(candidate, prompt, seed)`.
+[`config/comparison-prompts.yaml`](../../config/comparison-prompts.yaml):
 
-Default set `smoke_one` is a single prompt for quick wiring checks.
+| Set | Use |
+|-----|-----|
+| `smoke_one` | Wiring check (1 prompt) |
+| `midterm` | 3 styles × 1 seed — midterm demo |
+| `capstone_triplet` | 2 scenes × 3 seeds — fuller Phase 1 |
 
-## Run on 4090 or Spark
+Per-prompt `prompting_variant` in YAML overrides the Compare dropdown for that prompt.
 
-1. SSH or sit at the GPU machine; set `FILM_STACK_PROFILE` in `.env` to `4090` or `spark`.
-2. Export/update Wan workflow → `workflows/wan22/ti2v_5b_smoke.json` (or candidate-specific path).
-3. Start Events API and Workbench on that host (or tunnel ComfyUI to your laptop and keep profile aligned with where Comfy runs).
-4. Open **Compare** → select profile → check candidates (e.g. `wan22` only) → choose prompt set → **Run comparison**.
-5. Open **Usage** and confirm `model_comparison` rows with wall/GPU seconds and candidate id.
-6. Score clips on **Results** → rubric form; use **prompt id** as scene id when entering scores so the Compare results table shows mean rubric.
+## Run on 5070 (PowerShell)
+
+```powershell
+cd C:\Users\walli\IT-Capstone
+.\.venv\Scripts\Activate.ps1
+$env:PYTHONPATH="src"
+$env:REPO_ROOT="."
+
+# Terminal 1
+uvicorn film_pipeline.events_server:app --host 127.0.0.1 --port 8788
+
+# Terminal 2
+uvicorn workbench.app:app --host 127.0.0.1 --port 8787
+```
+
+ComfyUI on `:8188`. Open http://127.0.0.1:8787 → **Compare**.
+
+1. Profile **5070** → prompt set **smoke_one** → candidate **wan21** only → **Run comparison** → check Usage for one `ok` row.
+2. Prompt set **midterm** → **wan21** + **wan22** → **Run comparison** (async; may take a long time).
+3. Click **Score** on each row → submit rubric per dimension (or use Results tab with `comparison_event_id`).
+4. **Export Phase 1 CSV** for slides.
+
+## Run on Spark (when available)
+
+Same repo; `FILM_STACK_PROFILE=spark`. Point all machines at the same `EVENTS_STORE_URL` (Tailscale) so 5070 and Spark rows merge.
+
+Compare → profile **spark** → candidates **ltx23**, **hunyuan**, **wan22** → same prompt set **midterm** → Run → score → export.
+
+## API (optional)
+
+```powershell
+curl -s -X POST http://127.0.0.1:8787/api/comparison/run `
+  -H "Content-Type: application/json" `
+  -d '{"profile":"5070","candidate_ids":["wan21","wan22"],"prompt_set_id":"midterm","async_job":true}'
+```
+
+Export: `GET http://127.0.0.1:8787/api/comparison/export.csv`
 
 ## Troubleshooting
 
 | Symptom | Check |
 |---------|--------|
-| HTTP 502 on run | `GET /api/health` → `comfyui: false`; fix URL/tunnel |
-| Missing workflow 400/ failed run row | File path in catalog; export from ComfyUI |
-| Empty rubric column | Enter rubric with scene id matching comparison `prompt_id` |
+| HTTP 502 on run | `GET /api/health` → `comfyui: false` |
+| Missing workflow | Export JSON into `workflows/` |
+| Empty VRAM column | `nvidia-smi` on PATH; run Comfy on same machine as workbench |
+| Same rubric on wan21 and wan22 | Score with **comparison event id** (Compare → Score), not prompt id alone |
+| Empty rubric column | Score clip, refresh results |
 
-## API (optional)
-
-```bash
-curl -s -X POST http://127.0.0.1:8787/api/comparison/run \
-  -H 'Content-Type: application/json' \
-  -d '{"profile":"4090","candidate_ids":["wan22"],"prompt_set_id":"smoke_one"}'
-```
-
-Async: add `"async_job": true` and poll `GET /api/jobs/{job_id}`.
+Full operator checklist: [phase1-5070-operator.md](./phase1-5070-operator.md).

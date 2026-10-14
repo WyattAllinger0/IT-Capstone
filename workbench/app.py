@@ -119,6 +119,20 @@ def api_comparison_results() -> dict[str, Any]:
         raise HTTPException(status_code=502, detail=f"Events store unreachable: {exc}") from exc
 
 
+@app.get("/api/comparison/export.csv")
+def api_comparison_export_csv() -> PlainTextResponse:
+    try:
+        events = _fetch_events()
+        body = comparison.comparison_export_csv(events)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Events store unreachable: {exc}") from exc
+    return PlainTextResponse(
+        body,
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="phase1-comparison.csv"'},
+    )
+
+
 class ComparisonRunRequest(BaseModel):
     profile: str
     candidate_ids: list[str] = Field(min_length=1)
@@ -417,8 +431,10 @@ class RubricRequest(BaseModel):
     scene_id: str = Field(min_length=1)
     dimension: str = Field(min_length=1)
     score: float = Field(ge=1, le=5)
+    reviewer_name: Optional[str] = None
     iteration: int = Field(default=1, ge=1)
     condition: Optional[str] = None
+    comparison_event_id: Optional[str] = None
     notes: Optional[str] = None
 
 
@@ -475,28 +491,36 @@ def api_rubric(body: RubricRequest) -> dict[str, Any]:
         )
     settings = get_settings()
     recorded_at = datetime.now(timezone.utc).isoformat()
+    reviewer = (body.reviewer_name or "").strip() or None
+    extra: dict[str, Any] = {
+        "scene_id": body.scene_id,
+        "iteration": body.iteration,
+        "dimension": body.dimension,
+        "score": body.score,
+        "condition": body.condition,
+        "notes": body.notes,
+    }
+    if reviewer:
+        extra["reviewer_name"] = reviewer
+    if body.comparison_event_id:
+        extra["comparison_event_id"] = body.comparison_event_id
     emit_result = emit(
         reporting.RUBRIC_EVENT,
         host_profile=settings.film_stack_profile,
         outcome="ok",
-        extra={
-            "scene_id": body.scene_id,
-            "iteration": body.iteration,
-            "dimension": body.dimension,
-            "score": body.score,
-            "condition": body.condition,
-            "notes": body.notes,
-        },
+        extra=extra,
     )
     event_id = emit_result.get("event_id") or ""
     reporting.append_rubric_row(
         {
             "recorded_at": recorded_at,
             "scene_id": body.scene_id,
+            "comparison_event_id": body.comparison_event_id or "",
+            "reviewer_name": reviewer or "",
             "iteration": body.iteration,
             "dimension": body.dimension,
             "score": body.score,
-            "condition": body.condition or "",
+            "condition": body.condition or "comparison",
             "host_profile": settings.film_stack_profile,
             "notes": body.notes or "",
             "event_id": event_id,

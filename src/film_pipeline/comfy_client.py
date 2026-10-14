@@ -11,18 +11,66 @@ from film_pipeline.ledger import emit_model_comparison
 from film_pipeline.profiles import workflow_path_for_candidate, workflow_path_for_tier
 from film_pipeline.settings import get_settings
 
+# Wan 5B clips on consumer GPUs can exceed two minutes.
+DEFAULT_COMPARISON_TIMEOUT_S = 1800.0
 
-def _inject_prompt(workflow: dict[str, Any], prompt: str) -> dict[str, Any]:
-    """Best-effort: set first CLIPTextEncode-style node inputs.text."""
+
+def _clip_encode_node(node: dict[str, Any]) -> bool:
+    if not isinstance(node, dict):
+        return False
+    inputs = node.get("inputs")
+    if not isinstance(inputs, dict) or "text" not in inputs:
+        return False
+    class_type = str(node.get("class_type") or "")
+    return "CLIP" in class_type or "Text" in class_type
+
+
+_SAVE_VIDEO_CLASS_TYPES = frozenset({"SaveVideo", "VHS_VideoCombine"})
+
+
+def _inject_filename_prefix(workflow: dict[str, Any], basename: str) -> dict[str, Any]:
+    """Set Comfy SaveVideo (etc.) prefix to video/{basename} (no extension)."""
+    safe = basename.replace("\\", "_").replace("/", "_").strip()
+    if not safe:
+        return workflow
+    prefix = f"video/{safe}"
     for node in workflow.values():
         if not isinstance(node, dict):
             continue
+        if str(node.get("class_type") or "") not in _SAVE_VIDEO_CLASS_TYPES:
+            continue
         inputs = node.get("inputs")
-        if isinstance(inputs, dict) and "text" in inputs:
-            class_type = node.get("class_type", "")
-            if "CLIP" in class_type or "Text" in class_type:
+        if isinstance(inputs, dict):
+            inputs["filename_prefix"] = prefix
+    return workflow
+
+
+def _inject_prompt(workflow: dict[str, Any], prompt: str) -> dict[str, Any]:
+    """Prefer a positive prompt node (title contains 'Positive'), else first CLIP text node."""
+    positive_id: str | None = None
+    fallback_id: str | None = None
+    for nid, node in workflow.items():
+        if nid.startswith("_") or not _clip_encode_node(node):
+            continue
+        meta = node.get("_meta") if isinstance(node.get("_meta"), dict) else {}
+        title = str(meta.get("title") or "")
+        if "positive" in title.lower():
+            positive_id = str(nid)
+            break
+        if fallback_id is None:
+            fallback_id = str(nid)
+    target = positive_id or fallback_id
+    if target is not None:
+        node = workflow.get(target)
+        if isinstance(node, dict):
+            inputs = node.get("inputs")
+            if isinstance(inputs, dict):
                 inputs["text"] = prompt
-                break
+                return workflow
+    for node in workflow.values():
+        if _clip_encode_node(node):
+            node["inputs"]["text"] = prompt
+            break
     return workflow
 
 
@@ -83,6 +131,7 @@ def wait_for_history(
     timeout_s: float = 600.0,
     poll_s: float = 2.0,
     base_url: str | None = None,
+    gpu_tracker: Any | None = None,
 ) -> dict[str, Any]:
     settings = get_settings()
     base = (base_url or settings.comfyui_url).rstrip("/")
@@ -105,31 +154,55 @@ def execute_workflow(
     seed: int | None = None,
     comfy_url: str | None = None,
     timeout_s: float = 120.0,
+    track_gpu_peak: bool = False,
+    output_basename: str | None = None,
 ) -> dict[str, Any]:
+    from film_pipeline.gpu_monitor import GpuMemoryPeakTracker
+    from film_pipeline.workflow_metadata import extract_workflow_run_metadata
+
     settings = get_settings()
     base = comfy_url or settings.comfyui_url
     t0 = time.time()
-    workflow = _inject_prompt(dict(workflow), prompt)
+    workflow_copy = dict(workflow)
+    run_meta = extract_workflow_run_metadata(workflow_copy)
+    workflow_copy = _inject_prompt(workflow_copy, prompt)
+    if output_basename:
+        workflow_copy = _inject_filename_prefix(workflow_copy, output_basename)
     if seed is not None:
-        for node in workflow.values():
+        for node in workflow_copy.values():
             if isinstance(node, dict):
                 inputs = node.get("inputs")
                 if isinstance(inputs, dict) and "seed" in inputs:
                     inputs["seed"] = seed
                     break
 
-    queued = queue_prompt(workflow, base_url=base)
-    prompt_id = queued.get("prompt_id")
-    history = wait_for_history(prompt_id, base_url=base, timeout_s=timeout_s)
+    tracker: GpuMemoryPeakTracker | None = None
+    if track_gpu_peak:
+        tracker = GpuMemoryPeakTracker()
+        tracker.start()
+    try:
+        queued = queue_prompt(workflow_copy, base_url=base)
+        prompt_id = queued.get("prompt_id")
+        history = wait_for_history(prompt_id, base_url=base, timeout_s=timeout_s)
+    finally:
+        if tracker is not None:
+            tracker.stop()
+
     wall = time.time() - t0
     output_path = best_effort_output_path(history)
-    return {
+    result: dict[str, Any] = {
         "prompt_id": prompt_id,
         "history": history,
         "wall_seconds": wall,
         "output_path": output_path,
         "comfyui_url": base,
+        "run_metadata": run_meta,
     }
+    if tracker is not None and tracker.peak_mb is not None:
+        result["vram_peak_mb"] = tracker.peak_mb
+    if output_basename:
+        result["output_basename"] = output_basename
+    return result
 
 
 def generate_smoke(
@@ -192,13 +265,22 @@ def generate_for_candidate(
     comparison_job_id: str | None = None,
     prompting_variant: str | None = None,
     comfy_url: str | None = None,
-    timeout_s: float = 120.0,
+    timeout_s: float = DEFAULT_COMPARISON_TIMEOUT_S,
+    output_basename: str | None = None,
 ) -> dict[str, Any]:
     from film_pipeline.prompting import effective_variant_id
 
     path = workflow_path_for_candidate(candidate_id)
     workflow = load_workflow_path(path)
-    result = execute_workflow(workflow, prompt, seed=seed, comfy_url=comfy_url, timeout_s=timeout_s)
+    result = execute_workflow(
+        workflow,
+        prompt,
+        seed=seed,
+        comfy_url=comfy_url,
+        timeout_s=timeout_s,
+        track_gpu_peak=True,
+        output_basename=output_basename,
+    )
     wall = float(result["wall_seconds"])
     variant = effective_variant_id(prompting_variant)
     emit_extra: dict[str, Any] = {
@@ -211,13 +293,18 @@ def generate_for_candidate(
     }
     if result.get("output_path"):
         emit_extra["output_path"] = result["output_path"]
+    if result.get("output_basename"):
+        emit_extra["output_basename"] = result["output_basename"]
+    emit_extra.update(result.get("run_metadata") or {})
 
+    vram_peak = result.get("vram_peak_mb")
     emit_result = emit_model_comparison(
         candidate_id=candidate_id,
         host_profile=host_profile,
         tier=tier,
         gpu_seconds=wall,
         wall_seconds=wall,
+        vram_peak_mb=vram_peak,
         outcome="ok",
         extra=emit_extra,
         scene_id=prompt_id,

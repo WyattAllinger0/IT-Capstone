@@ -142,7 +142,7 @@ async function loadLedger() {
     fetchJson("/api/summary"),
   ]);
   document.getElementById("summary").textContent =
-    `Events: ${summary.total_events} | LLM tokens: ${summary.llm_total_tokens} | Video GPU s: ${summary.video_gpu_seconds.toFixed(1)}`;
+    `Events: ${summary.total_events} | LLM tokens: ${summary.llm_total_tokens} | GPU s (video + compare): ${summary.video_gpu_seconds.toFixed(1)}`;
   const tbody = document.getElementById("ledger-body");
   tbody.innerHTML = "";
   for (const e of events.events || []) {
@@ -384,11 +384,45 @@ async function loadCompareCandidates() {
     cb.type = "checkbox";
     cb.name = "compare_candidate";
     cb.value = c.id;
-    if (c.id === "wan22") cb.checked = true;
+    if (c.id === "wan22" || c.id === "wan21") cb.checked = true;
     label.appendChild(cb);
     label.appendChild(document.createTextNode(`${c.label} (~${c.vram_hint_gb} GB)`));
     box.appendChild(label);
   }
+}
+
+function fillCompareRubricForm(row) {
+  document.getElementById("compare-rubric-event-id").value = row.event_id || "";
+  document.getElementById("compare-rubric-scene-id").value = row.scene_id || row.prompt_id || "";
+  document.getElementById("compare-rubric-out").textContent = "";
+}
+
+function renderCompareRubricReference(data) {
+  const scaleEl = document.getElementById("compare-rubric-scale");
+  const listEl = document.getElementById("compare-rubric-dimensions");
+  const sel = document.getElementById("compare-rubric-dimension");
+  if (!sel || !scaleEl || !listEl) return;
+  const scale = data.scale || {};
+  scaleEl.textContent =
+    scale.label ||
+    `Score each dimension from ${scale.min ?? 1} to ${scale.max ?? 5}.`;
+  listEl.innerHTML = "";
+  sel.innerHTML = "";
+  for (const d of data.dimensions || []) {
+    const li = document.createElement("li");
+    const desc = d.description ? ` — ${d.description}` : "";
+    li.textContent = `${d.label || d.id} (${d.id})${desc}`;
+    listEl.appendChild(li);
+    const opt = document.createElement("option");
+    opt.value = d.id;
+    opt.textContent = d.label || d.id;
+    sel.appendChild(opt);
+  }
+}
+
+async function loadCompareRubricConfig() {
+  const data = await fetchJson("/api/rubric/config");
+  renderCompareRubricReference(data);
 }
 
 async function loadCompareResults() {
@@ -400,14 +434,18 @@ async function loadCompareResults() {
     tr.innerHTML = `
       <td>${row.recorded_at || ""}</td>
       <td>${row.candidate_id || ""}</td>
-      <td>${row.tier || ""}</td>
+      <td>${row.prompting_variant || ""}</td>
       <td>${row.prompt_id || ""}</td>
       <td>${row.seed ?? ""}</td>
       <td>${row.wall_seconds != null ? Number(row.wall_seconds).toFixed(1) : ""}</td>
-      <td>${row.gpu_seconds != null ? Number(row.gpu_seconds).toFixed(1) : ""}</td>
+      <td>${row.vram_peak_mb != null ? Math.round(Number(row.vram_peak_mb)) : ""}</td>
+      <td>${row.clip_length_s != null ? Number(row.clip_length_s).toFixed(2) : ""}</td>
+      <td>${row.resolution || ""}</td>
       <td>${row.outcome || ""}</td>
       <td>${row.mean_rubric != null ? row.mean_rubric : ""}</td>
+      <td><button type="button" class="btn-score-clip">Score</button></td>
     `;
+    tr.querySelector(".btn-score-clip").addEventListener("click", () => fillCompareRubricForm(row));
     tbody.appendChild(tr);
   }
 }
@@ -431,7 +469,12 @@ async function loadCompareTab() {
   if (mainProfile && mainProfile.value) {
     compareProfile.value = mainProfile.value;
   }
-  await Promise.all([loadComparePromptSets(), loadCompareCandidates(), loadCompareResults()]);
+  await Promise.all([
+    loadComparePromptSets(),
+    loadCompareCandidates(),
+    loadCompareResults(),
+    loadCompareRubricConfig(),
+  ]);
 }
 
 function selectedCompareCandidates() {
@@ -489,6 +532,38 @@ document.getElementById("btn-comparison-run").addEventListener("click", async ()
 
 document.getElementById("btn-comparison-refresh").addEventListener("click", () => {
   loadCompareResults().catch(console.error);
+});
+
+document.getElementById("btn-comparison-export").addEventListener("click", () => {
+  window.location.href = "/api/comparison/export.csv";
+});
+
+document.getElementById("compare-rubric-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const out = document.getElementById("compare-rubric-out");
+  const fd = new FormData(ev.target);
+  const body = {
+    scene_id: fd.get("scene_id"),
+    comparison_event_id: fd.get("comparison_event_id"),
+    reviewer_name: String(fd.get("reviewer_name") || "").trim(),
+    dimension: fd.get("dimension"),
+    score: Number(fd.get("score")),
+    iteration: 1,
+    condition: "comparison",
+    notes: null,
+  };
+  out.textContent = "Saving…";
+  try {
+    const data = await fetchJson("/api/rubric", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    out.textContent = JSON.stringify(data, null, 2);
+    await loadCompareResults();
+  } catch (err) {
+    out.textContent = String(err);
+  }
 });
 
 async function filmRunStep(url, asyncJob = true) {

@@ -72,6 +72,7 @@ def emit_model_comparison(
     tier: str | None = None,
     gpu_seconds: float | None = None,
     wall_seconds: float | None = None,
+    vram_peak_mb: float | None = None,
     outcome: str = "ok",
     extra: dict[str, Any] | None = None,
     **fields: Any,
@@ -88,6 +89,7 @@ def emit_model_comparison(
         model=candidate_id,
         gpu_seconds=gpu_seconds,
         wall_seconds=wall_seconds,
+        vram_peak_mb=vram_peak_mb,
         outcome=outcome,
         extra=merged_extra,
     )

@@ -95,6 +95,8 @@ def read_rubric_rows(path: Path | None = None) -> list[dict[str, str]]:
 RUBRIC_CSV_FIELDS = [
     "recorded_at",
     "scene_id",
+    "comparison_event_id",
+    "reviewer_name",
     "iteration",
     "dimension",
     "score",
@@ -167,6 +169,7 @@ def _rubric_scores_from_events(events: list[dict[str, Any]]) -> list[dict[str, A
                 "dimension": str(_event_field(e, "dimension") or ""),
                 "score": float(_event_field(e, "score") or 0),
                 "scene_id": _event_field(e, "scene_id"),
+                "comparison_event_id": _event_field(e, "comparison_event_id"),
                 "event_id": e.get("event_id"),
             }
         )
@@ -191,6 +194,7 @@ def _combined_rubric_rows(
                     "dimension": row.get("dimension") or "",
                     "score": float(row.get("score") or 0),
                     "scene_id": row.get("scene_id"),
+                    "comparison_event_id": row.get("comparison_event_id") or "",
                     "event_id": eid or None,
                 }
             )

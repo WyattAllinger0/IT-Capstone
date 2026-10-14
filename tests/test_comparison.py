@@ -73,6 +73,7 @@ def test_comparison_run_batch_emits_via_comfy(repo_tmp) -> None:
     assert kwargs["host_profile"] == "5070"
     assert kwargs["prompt_set_id"] == "smoke_one"
     assert kwargs["comparison_job_id"] == "job-abc"
+    assert kwargs["output_basename"] == "wan22_smoke_0"
     assert kwargs["tier"] == "preview"
     assert summary["totals"]["ok"] == 1
     assert summary["runs"][0]["event_id"] == "ev-99"
@@ -184,3 +185,65 @@ def test_comparison_results_rows_joins_rubric() -> None:
     assert len(rows) == 1
     assert rows[0]["candidate_id"] == "wan22"
     assert rows[0]["mean_rubric"] == 4.0
+
+
+def test_comparison_rubric_by_event_id_not_prompt_id(repo_tmp) -> None:
+    events = [
+        {
+            "event_type": "model_comparison",
+            "event_id": "ev-wan21",
+            "model": "wan21",
+            "extra": {"prompt_id": "cafe-short", "model_candidate": "wan21"},
+        },
+        {
+            "event_type": "model_comparison",
+            "event_id": "ev-wan22",
+            "model": "wan22",
+            "extra": {"prompt_id": "cafe-short", "model_candidate": "wan22"},
+        },
+        {
+            "event_type": "rubric_score",
+            "extra": {
+                "scene_id": "cafe-short",
+                "comparison_event_id": "ev-wan21",
+                "score": 3,
+                "dimension": "visual",
+            },
+        },
+        {
+            "event_type": "rubric_score",
+            "extra": {
+                "scene_id": "cafe-short",
+                "comparison_event_id": "ev-wan22",
+                "score": 5,
+                "dimension": "visual",
+            },
+        },
+    ]
+    rows = comparison.comparison_result_rows(events)
+    by_id = {r["event_id"]: r for r in rows}
+    assert by_id["ev-wan21"]["mean_rubric"] == 3.0
+    assert by_id["ev-wan22"]["mean_rubric"] == 5.0
+
+
+def test_comparison_uses_per_prompt_variant(repo_tmp) -> None:
+    with patch("film_pipeline.comparison.comfy_client.ping", return_value=True):
+        with patch(
+            "film_pipeline.comparison.comfy_client.generate_for_candidate",
+            return_value={"wall_seconds": 1.0, "event_id": "x"},
+        ) as mock_gen:
+            comparison.run_comparison_batch(
+                profile="5070",
+                candidate_ids=["wan22"],
+                prompt_set_id="midterm",
+            )
+    variants = [c.kwargs.get("prompting_variant") for c in mock_gen.call_args_list]
+    assert "short" in variants
+    assert "cinematic_vocab" in variants
+    assert "shot_list" in variants
+
+
+def test_comparison_export_csv_header() -> None:
+    body = comparison.comparison_export_csv([])
+    assert "vram_peak_mb" in body.splitlines()[0]
+    assert "host_profile" in body.splitlines()[0]

@@ -31,8 +31,10 @@ def test_spark_includes_production(repo_tmp: Path) -> None:
 
 def test_5070_includes_wan22_candidate_not_hunyuan(repo_tmp: Path) -> None:
     ids = {c.id for c in candidates_for_profile("5070")}
+    assert "wan21" in ids
     assert "wan22" in ids
     assert "hunyuan" not in ids
+    assert "ltx23" not in ids
 
 
 def test_spark_includes_all_catalog_candidates(repo_tmp: Path) -> None:

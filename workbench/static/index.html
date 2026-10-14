@@ -158,6 +158,10 @@
       <p class="hint">
         Runs each selected candidate against prompts in <code>config/comparison-prompts.yaml</code>
         via ComfyUI. Emits <code>model_comparison</code> events (see Usage tab).
+        <strong>GPU s</strong> is end-to-end clip time (queue through save). Saved clips use names
+        <code>{candidate}_{prompt_set}_{index}</code> (e.g. <code>wan22_midterm_0</code>).
+        <strong>Report tier</strong> in Usage (smoke / preview) comes from the model catalog, not the prompt set name.
+        Wan 2.2 is TI2V (fixed reference image in workflow); Wan 2.1 is T2V.
       </p>
       <label>
         Host profile
@@ -180,24 +184,52 @@
       <div class="actions">
         <button type="button" id="btn-comparison-run">Run comparison</button>
         <button type="button" id="btn-comparison-refresh">Refresh results</button>
+        <button type="button" id="btn-comparison-export">Export Phase 1 CSV</button>
       </div>
       <pre id="compare-run-out"></pre>
     </section>
     <section class="panel">
+      <h2>Rubric (what you are scoring)</h2>
+      <p id="compare-rubric-scale" class="hint">Loading rubric…</p>
+      <ul id="compare-rubric-dimensions" class="rubric-dimension-list"></ul>
+      <p class="hint">Submit one row per dimension per clip. Mean rubric on the table averages all dimension scores for that comparison event id.</p>
+    </section>
+    <section class="panel">
+      <h2>Score a comparison clip</h2>
+      <p class="hint">Click <strong>Score</strong> on a row below, or enter ids manually. Use comparison event id so Wan 2.1 and 2.2 stay distinct.</p>
+      <form id="compare-rubric-form" class="rubric-form">
+        <label>Comparison event id <input name="comparison_event_id" id="compare-rubric-event-id" required /></label>
+        <label>Scene / prompt id <input name="scene_id" id="compare-rubric-scene-id" required /></label>
+        <label>Reviewer name <input name="reviewer_name" id="compare-rubric-reviewer" required placeholder="Your name" /></label>
+        <label>
+          Dimension
+          <select name="dimension" id="compare-rubric-dimension" required>
+            <option value="">Loading…</option>
+          </select>
+        </label>
+        <label>Score (1–5) <input name="score" type="number" min="1" max="5" step="0.1" required /></label>
+        <button type="submit">Save rubric for this clip</button>
+      </form>
+      <pre id="compare-rubric-out"></pre>
+    </section>
+    <section class="panel">
       <h2>Comparison results (events)</h2>
-      <p class="hint">Rubric columns fill after scores are recorded on the Results tab (match scene / prompt id).</p>
+      <p class="hint">Peak VRAM and clip metadata are recorded automatically when nvidia-smi is available.</p>
       <table>
         <thead>
           <tr>
             <th>Time</th>
             <th>Candidate</th>
-            <th>Tier</th>
+            <th>Variant</th>
             <th>Prompt</th>
             <th>Seed</th>
             <th>Wall s</th>
-            <th>GPU s</th>
+            <th>VRAM MB</th>
+            <th>Clip s</th>
+            <th>Res</th>
             <th>Outcome</th>
-            <th>Mean rubric</th>
+            <th>Rubric</th>
+            <th></th>
           </tr>
         </thead>
         <tbody id="compare-results-body"></tbody>
@@ -215,7 +247,7 @@
             <th>Time</th>
             <th>Type</th>
             <th>Profile</th>
-            <th>Tier</th>
+            <th title="Catalog report tier (smoke/preview), not prompt set">Report tier</th>
             <th>Tokens</th>
             <th>GPU s</th>
             <th>Condition</th>
