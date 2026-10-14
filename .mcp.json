@@ -3,6 +3,13 @@
     "kulla-studio": {
       "command": "/Applications/Kulla Studio.app/Contents/MacOS/ks-mcp",
       "args": []
+    },
+    "kulla-metrics": {
+      "command": "kulla-metrics",
+      "args": [],
+      "env": {
+        "PYTHONDONTWRITEBYTECODE": "1"
+      }
     }
   }
 }

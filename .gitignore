@@ -44,3 +44,5 @@ htmlcov/
 
 # Logs
 *.log
+
+docs/reviews/

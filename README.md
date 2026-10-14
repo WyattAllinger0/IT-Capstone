@@ -19,6 +19,8 @@ uvicorn workbench.app:app --host 127.0.0.1 --port 8787
 
 Open http://127.0.0.1:8787 — see [docs/runbooks/workbench-local.md](docs/runbooks/workbench-local.md) for ComfyUI, model downloads, and manual acceptance.
 
+**Phase 1 comparison (5070 + Spark):** [docs/runbooks/phase1-5070-operator.md](docs/runbooks/phase1-5070-operator.md) · [model-comparison.md](docs/runbooks/model-comparison.md)
+
 **Build ticket:** [docs/tickets/BUILD-workbench-phase1.md](docs/tickets/BUILD-workbench-phase1.md)
 
 ## Verify

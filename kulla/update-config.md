@@ -1,9 +1,9 @@
 ---
 id: update-config
-guid: 23a25247-5a39-4f5e-8feb-8f073adfe98c
+guid: 7ecbbfef-2067-42a9-9b6e-34f3888b8707
 node_type: config
 version: v0.13.29
-installed_at: 2026-10-06T20:53:43.491447+00:00
+installed_at: 2026-10-13T21:54:57.803991+00:00
 ---
 
 # Kulla update config

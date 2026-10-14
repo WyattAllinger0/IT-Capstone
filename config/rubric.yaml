@@ -7,11 +7,16 @@ scale:
 dimensions:
   - id: narrative
     label: Narrative coherence
+    description: Story reads clearly across the clip; actions and setting feel connected.
   - id: visual
     label: Visual quality
+    description: Sharpness, lighting, artifacts, and overall polish.
   - id: motion
     label: Motion / temporal consistency
+    description: Movement is smooth; no major flicker, morphing, or object drift.
   - id: prompt_fidelity
     label: Prompt fidelity
+    description: Matches the written prompt (subjects, setting, mood).
   - id: production_ready
     label: Production readiness
+    description: Would you show this in a client or midterm demo with minimal fixes?

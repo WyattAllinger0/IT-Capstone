@@ -26,6 +26,29 @@ uvicorn workbench.app:app --host 127.0.0.1 --port 8787
 
 Open http://127.0.0.1:8787
 
+## Windows 5070 layout (recommended)
+
+Keep the git repo on `C:` (~250 GB free is enough). Install Comfy and weights under:
+
+- `C:\AI\ComfyUI`
+- `C:\AI\film-models\{diffusion_models,text_encoders,vae,output}`
+
+Use `extra_model_paths.yaml` in Comfy if models live outside the Comfy tree.
+
+**Operator runbooks:** [operations-guide.md](./operations-guide.md) (general + 5070 + Spark), [phase1-5070-operator.md](./phase1-5070-operator.md) (checklist). Model download: `scripts/download-wan-5070.ps1`. Validate workflows: `python scripts/lint-workflow-export.py`.
+
+PowerShell quick start:
+
+```powershell
+cd C:\Users\walli\IT-Capstone
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+$env:PYTHONPATH="src"
+$env:REPO_ROOT="."
+```
+
 ## ComfyUI + models (manual)
 
 1. Install [ComfyUI Wan 2.2](https://docs.comfy.org/tutorials/video/wan/wan2_2) on your GPU machine (`:8188`).

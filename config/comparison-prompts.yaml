@@ -17,3 +17,25 @@ sets:
       - id: scene-b
         text: "Rainy city street at night, neon reflections, pedestrian with umbrella"
         seeds: [101, 202, 303]
+  midterm:
+    label: "Midterm — one cafe scene, three prompting styles (seed 101)"
+    prompts:
+      - id: cafe-short
+        text: "Two friends in a coffee shop, warm light, shallow depth of field."
+        seeds: [101]
+        prompting_variant: short
+      - id: cafe-cinematic
+        text: >-
+          35mm lens, shallow depth of field, warm key light with soft fill;
+          two friends at a corner table in a coffee shop, steam rising from mugs,
+          slow push-in, muted teal-and-amber grade.
+        seeds: [101]
+        prompting_variant: cinematic_vocab
+      - id: cafe-shots
+        text: >-
+          Wide establishing: busy coffee shop morning light;
+          medium two-shot: friends laughing over cups;
+          close-up: hands wrapping mug; pull back to window reflection;
+          overall cozy documentary style.
+        seeds: [101]
+        prompting_variant: shot_list

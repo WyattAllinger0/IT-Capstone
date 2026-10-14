@@ -64,7 +64,7 @@ def summary(conn: sqlite3.Connection) -> dict[str, Any]:
         et = p.get("event_type")
         if et == "llm_call":
             llm_tokens += int(p.get("total_tokens") or 0)
-        elif et == "video_gen":
+        elif et in ("video_gen", "model_comparison"):
             video_gpu_seconds += float(p.get("gpu_seconds") or 0)
         prof = p.get("host_profile") or "unknown"
         by_profile[prof] = by_profile.get(prof, 0) + 1

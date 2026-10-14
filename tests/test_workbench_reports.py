@@ -37,6 +37,7 @@ def test_rubric_post_writes_csv_and_emits(repo_tmp) -> None:
             "/api/rubric",
             json={
                 "scene_id": "scene-test",
+                "reviewer_name": "Test Reviewer",
                 "dimension": "visual",  # id from config/rubric.yaml
                 "score": 4.5,
                 "iteration": 2,

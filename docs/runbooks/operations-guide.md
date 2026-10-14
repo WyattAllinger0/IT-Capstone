@@ -1,0 +1,166 @@
+# Film Workbench — operations guide
+
+Team 8 capstone: run ComfyUI on GPU hosts, drive batches from **Workbench Compare**, record events, score rubric, export CSV for slides.
+
+- **Dev quick start:** [workbench-local.md](./workbench-local.md)
+- **5070 checklist (legacy short form):** [phase1-5070-operator.md](./phase1-5070-operator.md)
+- **Spark install detail:** [spark-ubuntu-setup.md](./spark-ubuntu-setup.md)
+- **Known UX backlog:** [../backlog/workbench-operator-ux.md](../backlog/workbench-operator-ux.md)
+
+---
+
+## General (all hosts)
+
+### Architecture
+
+```mermaid
+flowchart LR
+  Operator[Operator browser]
+  WB[Workbench 8787]
+  EV[Events 8788]
+  CY[ComfyUI 8188]
+  Operator --> WB
+  WB --> EV
+  WB --> CY
+  CY --> Out[output/video]
+```
+
+| Service | Port | Role |
+|---------|------|------|
+| ComfyUI | 8188 | Generates clips from exported API workflows |
+| Events API | 8788 | SQLite store for `model_comparison`, `rubric_score`, etc. |
+| Workbench | 8787 | UI: Compare batch, Usage, rubric, exports |
+
+Set in `.env`: `COMFYUI_URL`, `EVENTS_STORE_URL`, `EVENTS_API_KEY` (same key on Workbench and Events), `FILM_STACK_PROFILE`.
+
+### Comfy Run vs Workbench Run
+
+| Button | Where | Purpose |
+|--------|-------|---------|
+| **Run** | Comfy UI | One manual clip; prove workflow; export API JSON |
+| **Run comparison** | Workbench Compare | Batch over prompt set × candidates; metrics + events |
+
+### Every session (start order)
+
+1. ComfyUI on **8188**
+2. `uvicorn film_pipeline.events_server:app --host 127.0.0.1 --port 8788`
+3. `uvicorn workbench.app:app --host 127.0.0.1 --port 8787`
+
+Open http://127.0.0.1:8787 — health should show Comfy + events store reachable. **LLM (Ollama) is optional** for Compare. **ffmpeg** is optional unless using frame tools.
+
+### Metrics glossary
+
+| Field | Meaning |
+|-------|---------|
+| **GPU s / Wall s** | End-to-end time from queue to Comfy history complete (not a CUDA profiler) |
+| **VRAM MB** | Peak `nvidia-smi memory.used` while job runs (if `nvidia-smi` on PATH) |
+| **Report tier** (Usage column) | Catalog label (`smoke` / `preview`) — **not** the prompt set name (`smoke_one`, `midterm`) |
+| **Variant** | Prompting style from YAML or default `short` |
+| **Clip s / Res** | From exported workflow metadata (frames, fps, width, height) |
+
+Compare output filenames (automatic): `{candidate}_{prompt_set}_{index}` under Comfy `output/video/` (e.g. `wan22_midterm_0`).
+
+### Prompt sets
+
+[`config/comparison-prompts.yaml`](../../config/comparison-prompts.yaml):
+
+| Set | Use |
+|-----|-----|
+| `smoke_one` | Wiring (1 prompt) |
+| `midterm` | 3 prompting styles, seed 101 |
+| `capstone_triplet` | Fuller Phase 1 |
+
+### Rubric
+
+Dimensions in [`config/rubric.yaml`](../../config/rubric.yaml). On **Compare**: read the rubric panel, click **Score** on a row, submit **one dimension at a time** with **reviewer name**. Mean rubric averages all dimension scores for that **comparison event id**.
+
+### Exports
+
+| Button | File |
+|--------|------|
+| **Export Phase 1 CSV** | Compare → `phase1-comparison.csv` |
+| **Export report CSV** | Results tab |
+
+### Central events / spool
+
+Point all team machines at the same `EVENTS_STORE_URL` + `EVENTS_API_KEY` (Tailscale recommended). Drain offline spool: `./scripts/sync-events.sh`.
+
+---
+
+## 5070 (Windows, RTX 5070 12 GB)
+
+### Paths
+
+| What | Path |
+|------|------|
+| Comfy launcher | `C:\AI\ComfyUI\run_nvidia_gpu.bat` |
+| Comfy app root | `C:\AI\ComfyUI\ComfyUI\` |
+| Models | `C:\AI\film-models\{diffusion_models,text_encoders,vae}` |
+| Workflows (repo) | `workflows\wan21\t2v_13b_smoke.json`, `workflows\wan22\ti2v_5b_smoke.json` |
+
+Use `extra_model_paths.yaml` in Comfy app root pointing at `C:/AI/film-models/`.
+
+### Model download (HF)
+
+From repo venv: `.venv\Scripts\hf.exe` — see [workbench-local.md](./workbench-local.md) or `scripts/download-wan-5070.ps1`.
+
+### POC generation settings (both models — identical)
+
+| Setting | Value |
+|---------|--------|
+| Resolution | 832 × 480 |
+| Frames | 101 |
+| FPS | 24 |
+| Steps | 30 |
+| CFG | 6 |
+
+Export **Save (API Format)** after tuning. Positive CLIP node title must contain **Positive**.
+
+### Phases 1–5 (one-time)
+
+1. Venv + `.env` + Comfy + weights  
+2. UI proof runs (Wan 2.1 T2V 1.3B, Wan 2.2 5B TI2V — not 14B templates)  
+3. Export API workflows to repo paths  
+4. Start three services  
+
+### Phase 6 — Midterm batch
+
+Compare → profile **5070** → prompt set **midterm** → candidates **wan21 + wan22** → **Run comparison** (6 jobs; leave tab open until completed) → **Refresh results**.
+
+### Phase 7 — Rubric
+
+**Score** each show clip; all dimensions; **reviewer name** per submit.
+
+### Phase 8 — Packaging
+
+Export Phase 1 CSV; collect clips from Comfy `output\video\`; slide note: 5070 substitutes for proposal 4090; Spark for LTX/Hunyuan.
+
+**5070 candidates:** `wan21`, `wan22` only.
+
+---
+
+## DGX Spark (Ubuntu)
+
+### Profile
+
+`.env`: `FILM_STACK_PROFILE=spark`. Compare shows **ltx23**, **hunyuan**, plus Wan tiers supported on Spark.
+
+### Operations
+
+Same Compare flow as 5070: export workflows on Spark, same prompt sets, shared `EVENTS_STORE_URL` to merge team events.
+
+### Install
+
+Follow [spark-ubuntu-setup.md](./spark-ubuntu-setup.md).
+
+---
+
+## Troubleshooting
+
+| Symptom | Check |
+|---------|--------|
+| 502 on Compare | Comfy down; wrong `COMFYUI_URL` |
+| 401 on events | `EVENTS_API_KEY` mismatch — restart Events + Workbench after `.env` change |
+| Empty VRAM | `nvidia-smi` on PATH |
+| Placeholder workflow | Re-export API format from Comfy |
+| Tier “preview” on smoke_one | Expected for wan22 — see Report tier glossary |

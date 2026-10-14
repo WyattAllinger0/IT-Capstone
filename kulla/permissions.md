@@ -1,9 +1,9 @@
 ---
 id: kulla-permissions
-guid: 74c1034c-8807-4e14-afe6-309b1adcc391
+guid: d8e36d9a-4c13-40c6-9351-86fe0fc30f12
 node_type: config
 collection: DEVELOPER
-version: 2026-10-06T20:53:43.491447+00:00
+version: 2026-10-13T21:54:57.803991+00:00
 ---
 
 # Permissions
