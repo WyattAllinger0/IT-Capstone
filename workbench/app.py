@@ -141,6 +141,16 @@ class ComparisonRunRequest(BaseModel):
     async_job: bool = False
 
 
+class ComparisonQueueRunRequest(BaseModel):
+    profile: str
+    candidate_ids: list[str] = Field(min_length=1)
+    prompts: list[str] = Field(min_length=1)
+    iterations: int = Field(default=1, ge=1, le=32)
+    base_seed: int = Field(default=101)
+    prompting_variant: Optional[str] = None
+    async_job: bool = True
+
+
 @app.post("/api/comparison/run")
 def api_comparison_run(body: ComparisonRunRequest) -> dict[str, Any]:
     _validate_prompting_variant(body.prompting_variant)
@@ -158,6 +168,48 @@ def api_comparison_run(body: ComparisonRunRequest) -> dict[str, Any]:
             profile=body.profile,
             candidate_ids=body.candidate_ids,
             prompt_set_id=body.prompt_set_id,
+            comparison_job_id=job_id,
+            prompting_variant=body.prompting_variant,
+        )
+
+    try:
+        if body.async_job:
+            jobs.run_in_background(job_id, _execute)
+            return {"job_id": job_id, "status": "running"}
+        summary = _execute()
+        jobs.update_job(job_id, status="completed", result=summary)
+        return {"job_id": job_id, "status": "completed", "summary": summary}
+    except ComfyUnavailableError as exc:
+        jobs.update_job(job_id, status="failed", error=str(exc))
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        jobs.update_job(job_id, status="failed", error=str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        jobs.update_job(job_id, status="failed", error=str(exc))
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/comparison/queue-run")
+def api_comparison_queue_run(body: ComparisonQueueRunRequest) -> dict[str, Any]:
+    _validate_prompting_variant(body.prompting_variant)
+    job_id = jobs.create_job(
+        kind="comparison_queue",
+        meta={
+            "profile": body.profile,
+            "candidate_ids": body.candidate_ids,
+            "prompt_count": len(body.prompts),
+            "iterations": body.iterations,
+        },
+    )
+
+    def _execute() -> dict[str, Any]:
+        return comparison.run_custom_queue_batch(
+            profile=body.profile,
+            candidate_ids=body.candidate_ids,
+            prompt_texts=body.prompts,
+            iterations=body.iterations,
+            base_seed=body.base_seed,
             comparison_job_id=job_id,
             prompting_variant=body.prompting_variant,
         )
@@ -436,6 +488,17 @@ class RubricRequest(BaseModel):
     condition: Optional[str] = None
     comparison_event_id: Optional[str] = None
     notes: Optional[str] = None
+    upsert: bool = True
+
+
+class RubricBatchRequest(BaseModel):
+    scene_id: str = Field(min_length=1)
+    comparison_event_id: str = Field(min_length=1)
+    reviewer_name: str = Field(min_length=1)
+    scores: dict[str, float]
+    condition: Optional[str] = "comparison"
+    notes: Optional[str] = None
+    upsert: bool = True
 
 
 class HumanEffortRequest(BaseModel):
@@ -480,30 +543,40 @@ def api_rubric_import(body: RubricImportBody) -> dict[str, Any]:
     return {"ok": True, **stats}
 
 
-@app.post("/api/rubric")
-def api_rubric(body: RubricRequest) -> dict[str, Any]:
+def _save_rubric_row(
+    *,
+    scene_id: str,
+    dimension: str,
+    score: float,
+    reviewer_name: str | None,
+    iteration: int,
+    condition: str | None,
+    comparison_event_id: str | None,
+    notes: str | None,
+    upsert: bool,
+) -> dict[str, Any]:
     rubric = reporting.load_rubric_config()
     allowed = {d["id"] for d in rubric.get("dimensions", []) if d.get("id")}
-    if allowed and body.dimension not in allowed:
+    if allowed and dimension not in allowed:
         raise HTTPException(
             status_code=400,
-            detail=f"Unknown dimension {body.dimension!r}; expected one of: {sorted(allowed)}",
+            detail=f"Unknown dimension {dimension!r}; expected one of: {sorted(allowed)}",
         )
     settings = get_settings()
     recorded_at = datetime.now(timezone.utc).isoformat()
-    reviewer = (body.reviewer_name or "").strip() or None
+    reviewer = (reviewer_name or "").strip() or None
     extra: dict[str, Any] = {
-        "scene_id": body.scene_id,
-        "iteration": body.iteration,
-        "dimension": body.dimension,
-        "score": body.score,
-        "condition": body.condition,
-        "notes": body.notes,
+        "scene_id": scene_id,
+        "iteration": iteration,
+        "dimension": dimension,
+        "score": score,
+        "condition": condition,
+        "notes": notes,
     }
     if reviewer:
         extra["reviewer_name"] = reviewer
-    if body.comparison_event_id:
-        extra["comparison_event_id"] = body.comparison_event_id
+    if comparison_event_id:
+        extra["comparison_event_id"] = comparison_event_id
     emit_result = emit(
         reporting.RUBRIC_EVENT,
         host_profile=settings.film_stack_profile,
@@ -511,20 +584,124 @@ def api_rubric(body: RubricRequest) -> dict[str, Any]:
         extra=extra,
     )
     event_id = emit_result.get("event_id") or ""
-    reporting.append_rubric_row(
-        {
-            "recorded_at": recorded_at,
-            "scene_id": body.scene_id,
-            "comparison_event_id": body.comparison_event_id or "",
-            "reviewer_name": reviewer or "",
-            "iteration": body.iteration,
-            "dimension": body.dimension,
-            "score": body.score,
-            "condition": body.condition or "comparison",
-            "host_profile": settings.film_stack_profile,
-            "notes": body.notes or "",
-            "event_id": event_id,
-        }
+    row = {
+        "recorded_at": recorded_at,
+        "scene_id": scene_id,
+        "comparison_event_id": comparison_event_id or "",
+        "reviewer_name": reviewer or "",
+        "iteration": iteration,
+        "dimension": dimension,
+        "score": score,
+        "condition": condition or "comparison",
+        "host_profile": settings.film_stack_profile,
+        "notes": notes or "",
+        "event_id": event_id,
+    }
+    if upsert and comparison_event_id and reviewer:
+        reporting.upsert_rubric_row(row)
+    else:
+        reporting.append_rubric_row(row)
+    return emit_result
+
+
+@app.get("/api/rubric/reviewers")
+def api_rubric_reviewers(comparison_event_id: str = Query(..., min_length=1)) -> dict[str, Any]:
+    try:
+        events = _fetch_events()
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Events store unreachable: {exc}") from exc
+    return {
+        "comparison_event_id": comparison_event_id,
+        "reviewers": reporting.list_rubric_reviewers(comparison_event_id, events=events),
+    }
+
+
+@app.get("/api/rubric/for-reviewer")
+def api_rubric_for_reviewer(
+    comparison_event_id: str = Query(..., min_length=1),
+    reviewer_name: str = Query(..., min_length=1),
+) -> dict[str, Any]:
+    try:
+        events = _fetch_events()
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Events store unreachable: {exc}") from exc
+    scores = reporting.rubric_scores_for_reviewer(
+        comparison_event_id=comparison_event_id,
+        reviewer_name=reviewer_name,
+        events=events,
+    )
+    return {
+        "comparison_event_id": comparison_event_id,
+        "reviewer_name": reviewer_name.strip(),
+        "scores": scores,
+        "found": bool(scores),
+    }
+
+
+@app.delete("/api/rubric/for-reviewer")
+def api_rubric_delete_reviewer(
+    comparison_event_id: str = Query(..., min_length=1),
+    reviewer_name: str = Query(..., min_length=1),
+) -> dict[str, Any]:
+    removed = reporting.delete_rubric_for_reviewer(
+        comparison_event_id=comparison_event_id,
+        reviewer_name=reviewer_name,
+    )
+    return {"ok": True, "removed_rows": removed}
+
+
+@app.post("/api/rubric/batch")
+def api_rubric_batch(body: RubricBatchRequest) -> dict[str, Any]:
+    rubric = reporting.load_rubric_config()
+    allowed = {d["id"] for d in rubric.get("dimensions", []) if d.get("id")}
+    if not allowed:
+        raise HTTPException(status_code=500, detail="Rubric config has no dimensions")
+    missing = sorted(set(allowed) - set(body.scores.keys()))
+    extra_dims = sorted(set(body.scores.keys()) - allowed)
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Missing scores for dimensions: {missing}",
+        )
+    if extra_dims:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown dimensions in scores: {extra_dims}",
+        )
+    reviewer = body.reviewer_name.strip()
+    events_out: list[dict[str, Any]] = []
+    for dim in allowed:
+        score = float(body.scores[dim])
+        if score < 1 or score > 5:
+            raise HTTPException(status_code=400, detail=f"Score for {dim!r} must be between 1 and 5")
+        events_out.append(
+            _save_rubric_row(
+                scene_id=body.scene_id,
+                dimension=dim,
+                score=score,
+                reviewer_name=reviewer,
+                iteration=1,
+                condition=body.condition,
+                comparison_event_id=body.comparison_event_id,
+                notes=body.notes,
+                upsert=body.upsert,
+            )
+        )
+    return {"ok": True, "saved_dimensions": len(events_out), "events": events_out}
+
+
+@app.post("/api/rubric")
+def api_rubric(body: RubricRequest) -> dict[str, Any]:
+    emit_result = _save_rubric_row(
+        scene_id=body.scene_id,
+        dimension=body.dimension,
+        score=body.score,
+        reviewer_name=body.reviewer_name,
+        iteration=body.iteration,
+        condition=body.condition,
+        comparison_event_id=body.comparison_event_id,
+        notes=body.notes,
+        upsert=body.upsert,
     )
     return {"ok": True, "event": emit_result}
 

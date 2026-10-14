@@ -1,0 +1,35 @@
+# DGX Spark Phase 1 — unified generation targets for cross-model comparison.
+# Operator: tune in Comfy once per model, then freeze these values in all exported API workflows.
+# Consumer POC (5070): see docs/runbooks/operations-guide.md (832×480, 101 frames, 30 steps, CFG 6).
+
+tier: spark_production_phase1
+label: "Spark production — Phase 1 comparison (LTX / Hunyuan / Wan 2.2 14B)"
+
+video:
+  width: 1280
+  height: 720
+  frames: 121
+  fps: 24
+  # ~5.0 s at 24 fps; use 129 if a workflow requires 4n+1 latent sizing
+
+sampler:
+  steps: 40
+  cfg: 6.5
+  # Record sampler_name and scheduler in Comfy after first Wan 14B export (appendix in dgx-spark-phase1.md)
+
+fallback_on_oom:
+  width: 1024
+  height: 576
+  note: "Footnote in slides if any Spark midterm run used fallback resolution"
+
+prompt_sets:
+  midterm_seed: 101
+
+candidates:
+  - ltx23
+  - hunyuan
+  - wan22_14b
+
+slide_footnote: >-
+  5070: Wan 2.1 / Wan 2.2 5B TI2V at consumer POC (832×480, 30 steps).
+  Spark: LTX-2.3, HunyuanVideo, Wan 2.2 T2V 14B at production spec above.

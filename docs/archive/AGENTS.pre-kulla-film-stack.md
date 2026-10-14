@@ -27,7 +27,7 @@ Taxonomy registry: [agent-suite TAXONOMY.md](file:///Users/wallinger/Documents/G
 
 Install substrate: `./scripts/install-kulla-framework.sh` (v0.13.29 tar + manifest in repo root). See [docs/runbooks/kulla-substrate.md](docs/runbooks/kulla-substrate.md).
 
-When `KULLA_ENABLED=false`, planner calls go direct to Ollama via [`kulla_session.py`](src/film_pipeline/kulla_session.py). When true, the same wrapper requires `kulla/framework/` and logs to `kulla/ledger/workbench-sessions.jsonl`. Set `config/kulla.yaml` `project_id` after Kulla Studio registration.
+When `KULLA_ENABLED=false`, planner calls go direct to Ollama via [`kulla_session.py`](src/film_pipeline/kulla_session.py). When true, the same wrapper requires `kulla/framework/` and logs to `kulla/ledger/workbench-sessions.jsonl`. Optional `config/kulla.yaml` `project_id` labels workbench session logs.
 
 ## Verify before claiming done
 

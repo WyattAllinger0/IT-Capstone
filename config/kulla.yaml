@@ -1,5 +1,5 @@
 enabled_env: KULLA_ENABLED
-# Register repo in Kulla Studio, then set project_id to the studio project id (e.g. p3).
+# Optional local project label for workbench session logs (substrate-only; not fleet registration).
 project_id: ""
 agent_id: workbench-planner
 substrate_root: kulla

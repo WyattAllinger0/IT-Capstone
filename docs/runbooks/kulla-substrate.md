@@ -4,6 +4,10 @@ Release: [v0.13.29](https://github.com/MOMUS-DEV/kulla/releases/tag/v0.13.29)
 
 Artifacts in repo root: `kulla-framework-v0.13.29.tar`, `kulla-framework-v0.13.29.manifest.json`
 
+## Substrate-only operation
+
+This repo uses **on-disk Kulla substrate only** — WAKE, permissions, working log, and framework under `kulla/`. There is no project `.mcp.json` and install scripts do not register Kulla MCP servers.
+
 ## Full install (required)
 
 ```bash
@@ -17,10 +21,17 @@ This runs:
 2. Framework tree at `kulla/framework/`
 3. DEVELOPER collection peripheral substrate: `permissions.md`, `trusted-substrate.md`, `harness-capabilities.md`, `update-config.md`, `working-log.md`, `protocols/COMPACTION_RECOVERY.md`
 4. Kulla kernel in root `AGENTS.md` (prior film-stack agent instructions archived under `docs/archive/`)
-5. `kulla-metrics` MCP via `pip install -e` + project `.mcp.json`
-6. Phase 5 automated checks (framework integrity + required paths)
+5. Phase 5 automated checks (framework integrity + required paths)
 
-**Not** the same as Kulla Studio — Studio is optional fleet UI. Substrate runs from files on disk; agents **WAKE** on [WAKE.md](../../kulla/framework/protocols/WAKE.md).
+Agents **WAKE** on [WAKE.md](../../kulla/framework/protocols/WAKE.md).
+
+## Debootstrap (refresh substrate-only)
+
+```bash
+python3 scripts/kulla_debootstrap.py
+```
+
+Refreshes peripheral substrate, rewrites root `AGENTS.md`, updates harness for substrate-only Cursor, removes `.mcp.json`, and logs to `kulla/ledger/ledger.jsonl`.
 
 ## Workbench integration
 
@@ -31,7 +42,7 @@ KULLA_ENABLED=true
 
 Planner/VLM calls use [kulla_session.py](../../src/film_pipeline/kulla_session.py) → `kulla/ledger/workbench-sessions.jsonl` when enabled.
 
-Register project root in Kulla Studio if you use fleet MCP (`setup_session`, council review).
+Optional `config/kulla.yaml` `project_id` is a local label for workbench session logs (not fleet registration).
 
 ## Re-install
 

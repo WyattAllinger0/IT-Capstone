@@ -1,8 +1,8 @@
 ---
 id: kulla-kernel
-guid: 5fb799cd-f778-4af2-af57-874152ddb1cd
+guid: 933890a3-f5aa-499c-853b-ba757e237e91
 node_type: kernel
-installed_at: 2026-10-13T21:54:57.803991+00:00
+installed_at: 2026-10-14T20:02:14.229210+00:00
 collection: DEVELOPER
 ---
 
@@ -36,7 +36,7 @@ Film Workbench capstone — product briefing: [context.md](context.md).
 
 - Verify: `pytest tests/ -q`, `python -m compileall src/film_pipeline workbench`, `./scripts/sync-events.sh`
 - Runbooks: [docs/runbooks/](docs/runbooks/) — operator hub: [operations-guide.md](docs/runbooks/operations-guide.md); UX backlog: [docs/backlog/workbench-operator-ux.md](docs/backlog/workbench-operator-ux.md)
-- Kulla install: [docs/runbooks/kulla-substrate.md](docs/runbooks/kulla-substrate.md)
+- Kulla install (substrate-only): [docs/runbooks/kulla-substrate.md](docs/runbooks/kulla-substrate.md)
 
 ## Override
 

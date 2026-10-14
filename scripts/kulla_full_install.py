@@ -4,6 +4,9 @@
 Uses the detached release manifest + tarball in repo root. Idempotent on re-run
 (re-verifies framework tree, refreshes generated peripheral substrate).
 
+Substrate-only: does not install or register Kulla MCP servers. For explicit
+debootstrap (refresh + remove `.mcp.json`), use `scripts/kulla_debootstrap.py`.
+
 Collection: DEVELOPER (software / Film Workbench).
 """
 from __future__ import annotations
@@ -155,40 +158,13 @@ verify_via: GET /api/health on workbench :8787
 detected_at: {ts}
 detected_via: install-time-auto-detect
 
-## mcp-registration {{node:config_value}}
-
-available: true
-tool: .mcp.json (project root)
-config-path: .mcp.json
-format: json
-mcp-servers-section: mcpServers
-detected_at: {ts}
-detected_via: install-time-auto-detect
-
-## kulla-metrics-mcp {{node:config_value}}
-
-available: {"true" if sys.version_info >= (3, 11) else "false"}
-tool: kulla-metrics
-role: fitness-measurement-not-completion-gate
-see-protocol: reporting
-notes: Requires Python 3.11+ for pip install -e kulla/framework/mcp/kulla-metrics/
-detected_at: {ts}
-detected_via: install-time-auto-detect
-
 ## session-spawn {{node:config_value}}
 
 available: false
 operator_visible: false
-notes: Cursor cloud agents; use Kulla Studio ks-control when needed.
+notes: Substrate-only install; no fleet/session-spawn MCP in this repo.
 detected_at: {ts}
 detected_via: operator-interview
-
-## kulla-comm-mcp {{node:config_value}}
-
-available: false
-notes: PAIRED collection only; not installed for DEVELOPER.
-detected_at: {ts}
-detected_via: install-time-auto-detect
 
 ## bash-execution {{node:config_value}}
 
@@ -252,8 +228,8 @@ collection: {COLLECTION}
 Film Workbench capstone — product briefing: [context.md](context.md).
 
 - Verify: `pytest tests/ -q`, `python -m compileall src/film_pipeline workbench`, `./scripts/sync-events.sh`
-- Runbooks: [docs/runbooks/](docs/runbooks/)
-- Kulla install: [docs/runbooks/kulla-substrate.md](docs/runbooks/kulla-substrate.md)
+- Runbooks: [docs/runbooks/](docs/runbooks/) — operator hub: [operations-guide.md](docs/runbooks/operations-guide.md); UX backlog: [docs/backlog/workbench-operator-ux.md](docs/backlog/workbench-operator-ux.md)
+- Kulla install (substrate-only): [docs/runbooks/kulla-substrate.md](docs/runbooks/kulla-substrate.md)
 
 ## Override
 
@@ -403,43 +379,6 @@ def write_install_manifest(ts: str, files: list[str]) -> Path:
     return path
 
 
-def install_kulla_metrics() -> bool:
-    pkg = FRAMEWORK / "mcp" / "kulla-metrics"
-    if not (pkg / "pyproject.toml").is_file():
-        return False
-    if sys.version_info < (3, 11):
-        print(
-            "WARN kulla-metrics requires Python >=3.11; current",
-            sys.version.split()[0],
-            "— set harness kulla-metrics-mcp available: false",
-            file=sys.stderr,
-        )
-        return False
-    env = {**dict(subprocess.os.environ), "PYTHONDONTWRITEBYTECODE": "1"}
-    r = subprocess.run(
-        [sys.executable, "-m", "pip", "install", "-e", str(pkg)],
-        cwd=str(REPO),
-        capture_output=True,
-        text=True,
-        env=env,
-    )
-    if r.returncode != 0:
-        print("WARN kulla-metrics pip install failed:", r.stderr[-500:], file=sys.stderr)
-        return False
-    mcp_path = REPO / ".mcp.json"
-    cfg: dict = {"mcpServers": {}}
-    if mcp_path.is_file():
-        cfg = json.loads(mcp_path.read_text(encoding="utf-8"))
-    servers = cfg.setdefault("mcpServers", {})
-    servers["kulla-metrics"] = {
-        "command": "kulla-metrics",
-        "args": [],
-        "env": {"PYTHONDONTWRITEBYTECODE": "1"},
-    }
-    mcp_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    return True
-
-
 def phase5_verify(peripheral_paths: list[Path]) -> list[str]:
     failures: list[str] = []
     verify_py = FRAMEWORK / "tools" / "verify_release.py"
@@ -468,8 +407,7 @@ def phase5_verify(peripheral_paths: list[Path]) -> list[str]:
     return failures
 
 
-def main() -> int:
-    ts = datetime.now(timezone.utc).isoformat()
+def run_substrate_install(ts: str, *, label: str = "install") -> int:
     print("==> Verify release tarball")
     if not FRAMEWORK.is_dir():
         subprocess.check_call(["bash", str(REPO / "scripts" / "install-kulla-framework.sh")], cwd=str(REPO))
@@ -490,20 +428,6 @@ def main() -> int:
     peripheral.append(trusted)
     manifest_files = [p.relative_to(REPO).as_posix() for p in peripheral + [agents, FRAMEWORK / "KULLA.md"]]
     write_install_manifest(ts, manifest_files)
-    print("==> Install kulla-metrics MCP (DEVELOPER)")
-    install_kulla_metrics()
-    studio_mcp = Path("/Applications/Kulla Studio.app/Contents/MacOS/ks-mcp")
-    if studio_mcp.is_file():
-        mcp_path = REPO / ".mcp.json"
-        cfg: dict = {"mcpServers": {}}
-        if mcp_path.is_file():
-            cfg = json.loads(mcp_path.read_text(encoding="utf-8"))
-        cfg.setdefault("mcpServers", {})["kulla-studio"] = {
-            "command": str(studio_mcp),
-            "args": [],
-        }
-        mcp_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-        print("==> Registered Kulla Studio ks-mcp in .mcp.json (enable in Cursor MCP settings)")
     print("==> Phase 5 verification")
     failures = phase5_verify(peripheral)
     if failures:
@@ -511,9 +435,15 @@ def main() -> int:
         for f in failures:
             print(" ", f, file=sys.stderr)
         return 1
-    print("OK — full substrate install complete (collection DEVELOPER)")
+    print(f"OK — full substrate {label} complete (collection DEVELOPER, substrate-only)")
     print(f"    Wake: read {KULLA.relative_to(REPO)}/framework/protocols/WAKE.md")
     return 0
+
+
+def main() -> int:
+    ts = datetime.now(timezone.utc).isoformat()
+    print("==> Kulla substrate install (no MCP)")
+    return run_substrate_install(ts, label="install")
 
 
 if __name__ == "__main__":

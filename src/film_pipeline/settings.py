@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     vlm_model: Optional[str] = None  # Ticket B rubric/scoring; defaults to ollama_model when unset
     kulla_enabled: bool = False
     kulla_project_id: str = ""
-    kulla_control_addr: str = ""  # optional Kulla Studio control, e.g. 127.0.0.1:7420
+    kulla_control_addr: str = ""  # optional control-plane HTTP address (unused in substrate-only mode)
     film_scene_max_attempts: int = 3
     film_projects_dir: str = "data/film-projects"
     ffmpeg_enabled: bool = True

@@ -14,19 +14,15 @@
 | Verified `kulla/framework/` (v0.13.29) | Yes |
 | `kulla/permissions.md` (DEVELOPER defaults) | Yes |
 | `kulla/trusted-substrate.md` (framework + peripheral entries) | Yes |
-| `kulla/harness-capabilities.md` | Yes |
+| `kulla/harness-capabilities.md` | Yes (substrate-only harness) |
 | `kulla/update-config.md`, `working-log.md` | Yes |
 | `kulla/protocols/COMPACTION_RECOVERY.md` | Yes (copy from framework) |
 | `kulla/ledger/ledger.jsonl` install entry | Yes |
 | Root `AGENTS.md` Kulla kernel | Yes (archive: `docs/archive/AGENTS.pre-kulla-film-stack.md`) |
 | Agent-suite removed | Yes — `.cursor/rules/agent-suite.mdc` deleted; `.cursor/rules/kulla.mdc` added |
-| `kulla-metrics` MCP pip install | **Skipped** — repo venv is Python 3.9; package requires **≥3.11** |
-| Kulla Studio `ks-mcp` in `.mcp.json` | Registered if `/Applications/Kulla Studio.app` present |
-| Cursor `user-kulla` MCP | **Broken** — config points at `/Applications/Kulla` (ENOENT); fix to Studio `ks-mcp` or reinstall MCP |
+| Substrate-only (no project Kulla MCP) | Yes — see `scripts/kulla_debootstrap.py` and [kulla-substrate.md](../runbooks/kulla-substrate.md) |
 
-**Not the same as running Kulla Studio.** Substrate = files + WAKE discipline. Studio = optional control plane for council/fleet.
-
-**Council review:** Could not run — MCP spawn failure. After fixing Cursor MCP to `Kulla Studio.app/Contents/MacOS/ks-mcp`, run `kulla_spawn_council_review` on this repo + audit doc.
+Substrate = files on disk + WAKE discipline. Workbench may log planner sessions when `KULLA_ENABLED=true`.
 
 ---
 
@@ -44,11 +40,9 @@ Reviewer substitute verdict remains **REJECT** until operator checklist + F-003 
 
 ## Next steps
 
-1. Fix Cursor Kulla MCP path → Kulla Studio `ks-mcp`; re-run council review.  
-2. Optional: Python 3.11+ venv for `kulla-metrics` MCP.  
-3. Operator manual test per [workbench-local.md](../runbooks/workbench-local.md).  
-4. Fix F-003 (evaluate emits rubric_score).  
-5. Register IT-Capstone in Kulla Studio projects; set `config/kulla.yaml` `project_id`.
+1. Operator manual test per [workbench-local.md](../runbooks/workbench-local.md).  
+2. Fix F-003 (evaluate emits rubric_score).  
+3. Optional: set `config/kulla.yaml` `project_id` for workbench log correlation.
 
 ---
 

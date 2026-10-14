@@ -11,6 +11,7 @@ import yaml
 from film_pipeline.settings import repo_root
 
 RUBRIC_CSV = "data/eval/rubric-scores.csv"
+RUBRIC_SUPPRESSIONS = "data/eval/rubric-suppressions.json"
 RUBRIC_EVENT = "rubric_score"
 HUMAN_EFFORT_EVENT = "human_effort"
 
@@ -84,6 +85,65 @@ def rubric_csv_path(root: Path | None = None) -> Path:
     return (root or repo_root()) / RUBRIC_CSV
 
 
+def rubric_suppressions_path(root: Path | None = None) -> Path:
+    return (root or repo_root()) / RUBRIC_SUPPRESSIONS
+
+
+def _reviewer_suppression_key(comparison_event_id: str, reviewer_name: str) -> tuple[str, str]:
+    return (comparison_event_id.strip(), reviewer_name.strip().casefold())
+
+
+def load_rubric_suppressions(path: Path | None = None) -> set[tuple[str, str]]:
+    p = path or rubric_suppressions_path()
+    if not p.is_file():
+        return set()
+    try:
+        import json
+
+        raw = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    out: set[tuple[str, str]] = set()
+    for entry in raw if isinstance(raw, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        cid = str(entry.get("comparison_event_id") or "").strip()
+        rev = str(entry.get("reviewer_name") or "").strip()
+        if cid and rev:
+            out.add(_reviewer_suppression_key(cid, rev))
+    return out
+
+
+def save_rubric_suppressions(keys: set[tuple[str, str]], path: Path | None = None) -> None:
+    import json
+
+    p = path or rubric_suppressions_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    payload = [
+        {"comparison_event_id": cid, "reviewer_name": rev}
+        for cid, rev in sorted(keys)
+    ]
+    p.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+
+def add_rubric_suppression(
+    comparison_event_id: str,
+    reviewer_name: str,
+    path: Path | None = None,
+) -> None:
+    keys = load_rubric_suppressions(path)
+    keys.add(_reviewer_suppression_key(comparison_event_id, reviewer_name))
+    save_rubric_suppressions(keys, path=path)
+
+
+def _row_suppressed(row: dict[str, Any], suppressions: set[tuple[str, str]]) -> bool:
+    cid = str(row.get("comparison_event_id") or "").strip()
+    rev = str(row.get("reviewer_name") or "").strip()
+    if not cid or not rev:
+        return False
+    return _reviewer_suppression_key(cid, rev) in suppressions
+
+
 def read_rubric_rows(path: Path | None = None) -> list[dict[str, str]]:
     p = path or rubric_csv_path()
     if not p.is_file():
@@ -147,6 +207,171 @@ def append_rubric_row(row: dict[str, Any], path: Path | None = None) -> None:
         writer.writerow({k: row.get(k, "") for k in RUBRIC_CSV_FIELDS})
 
 
+def _rubric_row_key(row: dict[str, Any]) -> tuple[str, str, str]:
+    return (
+        str(row.get("comparison_event_id") or "").strip(),
+        str(row.get("reviewer_name") or "").strip().casefold(),
+        str(row.get("dimension") or "").strip(),
+    )
+
+
+def write_rubric_rows(rows: list[dict[str, Any]], path: Path | None = None) -> None:
+    p = path or rubric_csv_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=RUBRIC_CSV_FIELDS, extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({k: row.get(k, "") for k in RUBRIC_CSV_FIELDS})
+
+
+def upsert_rubric_row(row: dict[str, Any], path: Path | None = None) -> None:
+    """Replace CSV row matching comparison_event_id + reviewer_name + dimension."""
+    p = path or rubric_csv_path()
+    key = _rubric_row_key(row)
+    kept: list[dict[str, str]] = []
+    for existing in read_rubric_rows(p):
+        if _rubric_row_key(existing) != key:
+            kept.append(existing)
+    normalized = {k: row.get(k, "") for k in RUBRIC_CSV_FIELDS}
+    kept.append({k: str(normalized.get(k) or "") for k in RUBRIC_CSV_FIELDS})
+    write_rubric_rows(kept, path=p)
+
+
+def delete_rubric_for_reviewer(
+    *,
+    comparison_event_id: str,
+    reviewer_name: str,
+    path: Path | None = None,
+) -> int:
+    """Remove all rubric rows for a reviewer on a comparison clip. Returns rows removed."""
+    p = path or rubric_csv_path()
+    cid = comparison_event_id.strip()
+    reviewer_cf = reviewer_name.strip().casefold()
+    kept: list[dict[str, str]] = []
+    removed = 0
+    for existing in read_rubric_rows(p):
+        if (
+            str(existing.get("comparison_event_id") or "").strip() == cid
+            and str(existing.get("reviewer_name") or "").strip().casefold() == reviewer_cf
+        ):
+            removed += 1
+            continue
+        kept.append(existing)
+    write_rubric_rows(kept, path=p)
+    add_rubric_suppression(comparison_event_id, reviewer_name)
+    return removed
+
+
+def list_rubric_reviewers(
+    comparison_event_id: str,
+    *,
+    events: list[dict[str, Any]] | None = None,
+    csv_path: Path | None = None,
+) -> list[str]:
+    cid = comparison_event_id.strip()
+    suppressions = load_rubric_suppressions()
+    names: set[str] = set()
+    if events:
+        for e in events:
+            if e.get("event_type") != RUBRIC_EVENT:
+                continue
+            if str(_event_field(e, "comparison_event_id") or "").strip() != cid:
+                continue
+            name = str(_event_field(e, "reviewer_name") or "").strip()
+            if not name:
+                continue
+            if _reviewer_suppression_key(cid, name) in suppressions:
+                continue
+            names.add(name)
+    for row in read_rubric_rows(csv_path):
+        if str(row.get("comparison_event_id") or "").strip() != cid:
+            continue
+        name = str(row.get("reviewer_name") or "").strip()
+        if not name:
+            continue
+        if _reviewer_suppression_key(cid, name) in suppressions:
+            continue
+        names.add(name)
+    return sorted(names, key=str.casefold)
+
+
+def rubric_scores_for_reviewer(
+    *,
+    comparison_event_id: str,
+    reviewer_name: str,
+    events: list[dict[str, Any]] | None = None,
+    csv_path: Path | None = None,
+) -> dict[str, float]:
+    """Latest score per dimension for one reviewer on one comparison event."""
+    cid = comparison_event_id.strip()
+    reviewer_cf = reviewer_name.strip().casefold()
+    if _reviewer_suppression_key(cid, reviewer_name) in load_rubric_suppressions():
+        return {}
+    by_dim: dict[str, float] = {}
+    if events:
+        for e in events:
+            if e.get("event_type") != RUBRIC_EVENT:
+                continue
+            if str(_event_field(e, "comparison_event_id") or "").strip() != cid:
+                continue
+            if str(_event_field(e, "reviewer_name") or "").strip().casefold() != reviewer_cf:
+                continue
+            dim = str(_event_field(e, "dimension") or "").strip()
+            if not dim:
+                continue
+            try:
+                by_dim[dim] = float(_event_field(e, "score") or 0)
+            except (TypeError, ValueError):
+                continue
+    for row in read_rubric_rows(csv_path):
+        if str(row.get("comparison_event_id") or "").strip() != cid:
+            continue
+        if str(row.get("reviewer_name") or "").strip().casefold() != reviewer_cf:
+            continue
+        dim = str(row.get("dimension") or "").strip()
+        if not dim:
+            continue
+        try:
+            by_dim[dim] = float(row.get("score") or 0)
+        except (TypeError, ValueError):
+            continue
+    return by_dim
+
+
+def _dedupe_rubric_logical_key(row: dict[str, Any]) -> tuple[Any, ...]:
+    cid = str(row.get("comparison_event_id") or "").strip()
+    rev = str(row.get("reviewer_name") or "").strip().casefold()
+    dim = str(row.get("dimension") or "").strip()
+    if cid and rev and dim:
+        return ("clip", cid, rev, dim)
+    if cid and dim:
+        return ("clip_norev", cid, dim)
+    eid = str(row.get("event_id") or "").strip()
+    if eid:
+        return ("event", eid)
+    return (
+        "legacy",
+        str(row.get("scene_id") or ""),
+        str(row.get("iteration") or ""),
+        dim,
+    )
+
+
+def _dedupe_rubric_logical_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep last row per logical rubric identity (clip reviewer dimension, else event id)."""
+    order: list[tuple[Any, ...]] = []
+    by_key: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for row in rows:
+        key = _dedupe_rubric_logical_key(row)
+        if key not in by_key:
+            order.append(key)
+        enriched = dict(row)
+        enriched.setdefault("reviewer_name", "")
+        by_key[key] = enriched
+    return [by_key[k] for k in order]
+
+
 def _event_field(event: dict[str, Any], key: str) -> Any:
     extra = event.get("extra")
     if isinstance(extra, dict) and key in extra:
@@ -170,6 +395,7 @@ def _rubric_scores_from_events(events: list[dict[str, Any]]) -> list[dict[str, A
                 "score": float(_event_field(e, "score") or 0),
                 "scene_id": _event_field(e, "scene_id"),
                 "comparison_event_id": _event_field(e, "comparison_event_id"),
+                "reviewer_name": str(_event_field(e, "reviewer_name") or ""),
                 "event_id": e.get("event_id"),
             }
         )
@@ -180,32 +406,38 @@ def _combined_rubric_rows(
     events: list[dict[str, Any]],
     csv_path: Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Prefer CSV rows; add event-only rows (dedupe by event_id). POST /api/rubric writes both."""
-    combined: list[dict[str, Any]] = []
-    seen_event_ids: set[str] = set()
+    """Merge events then CSV (CSV wins on same logical key). Honor reviewer suppressions after delete."""
+    suppressions = load_rubric_suppressions()
+    order: list[tuple[Any, ...]] = []
+    by_key: dict[tuple[Any, ...], dict[str, Any]] = {}
+
+    def _merge_row(row: dict[str, Any]) -> None:
+        if _row_suppressed(row, suppressions):
+            return
+        key = _dedupe_rubric_logical_key(row)
+        if key not in by_key:
+            order.append(key)
+        by_key[key] = row
+
+    for ev_row in _rubric_scores_from_events(events):
+        _merge_row(ev_row)
     for row in read_rubric_rows(csv_path):
         eid = str(row.get("event_id") or "").strip()
-        if eid:
-            seen_event_ids.add(eid)
         try:
-            combined.append(
+            _merge_row(
                 {
                     "iteration": int(row.get("iteration") or 1),
                     "dimension": row.get("dimension") or "",
                     "score": float(row.get("score") or 0),
                     "scene_id": row.get("scene_id"),
                     "comparison_event_id": row.get("comparison_event_id") or "",
+                    "reviewer_name": str(row.get("reviewer_name") or ""),
                     "event_id": eid or None,
                 }
             )
         except (TypeError, ValueError):
             continue
-    for ev_row in _rubric_scores_from_events(events):
-        eid = str(ev_row.get("event_id") or "").strip()
-        if eid and eid in seen_event_ids:
-            continue
-        combined.append(ev_row)
-    return combined
+    return [by_key[k] for k in order]
 
 
 def series_rubric_by_iteration(

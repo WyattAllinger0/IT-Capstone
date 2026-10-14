@@ -1,18 +1,18 @@
 ---
 id: trusted-substrate
-guid: 2c6d7536-d1ba-4129-b285-3ddbf3945082
+guid: f1d76402-3e5d-4b2c-9571-ce89e57e7a41
 node_type: config
-installed_at: 2026-10-13T21:54:57.803991+00:00
+installed_at: 2026-10-14T20:02:14.229210+00:00
 ---
 
 # Trusted substrate manifest
 
 ## entry-trusted-substrate {node:config_value}
 
-guid: 2c6d7536-d1ba-4129-b285-3ddbf3945082
+guid: f1d76402-3e5d-4b2c-9571-ce89e57e7a41
 path: trusted-substrate.md
 node_type: config
-registered_at: 2026-10-13
+registered_at: 2026-10-14
 
 ### entry-AGENTICMD_PRIMER-md {node:config_value}
 
@@ -292,27 +292,27 @@ sha256: 9a6f27c66609d6186b66bcac0ce6200bb2f39ce04ba4571ebe910a8928f69d2d
 
 ### entry-permissions-md {node:config_value}
 
-guid: d8e36d9a-4c13-40c6-9351-86fe0fc30f12
+guid: f81ee2e5-3a76-4842-88da-330ffc3c3215
 path: permissions.md
-sha256: 8c10b730d143c47f80dfaf12117543273b5edd3ee1f6b77559c12e6ec61bcc69
+sha256: 30f9c58e3ca881169c254b5215c49ab5d31d939ff1b229bcdc1e6e294d5ff25d
 
 ### entry-harness-capabilities-md {node:config_value}
 
 guid: c9e24307-a9fc-4888-99b2-4c83ef69328d
 path: harness-capabilities.md
-sha256: b0e5f944a12b7f00b205884b6f8adc6ce81c6e5fc72ccafe2896ea2ee9231374
+sha256: 7960405f5fe2b3e8149fac11759daf6aac8cf7870c0d9d191dcc0ba6b946cb8a
 
 ### entry-update-config-md {node:config_value}
 
-guid: 7ecbbfef-2067-42a9-9b6e-34f3888b8707
+guid: 4aa38655-d916-49c7-9f05-3de957b1153c
 path: update-config.md
-sha256: 15407a32d9f489c24204d6436502b5c962fa2e5db6f91cd735d1829c53f098f3
+sha256: bc24aac61e415c8d537f4eaaba16855615c056c8b2398dcfa3b72f02ba8f0060
 
 ### entry-working-log-md {node:config_value}
 
-guid: 5af02480-0e71-42c4-89e6-1f879dda5fcc
+guid: bd9c3d8d-9f3f-4414-ac7a-7d0a9d682142
 path: working-log.md
-sha256: 76042f1c9615c850b127f5a487ce9c6e443eec59308539f5ed0eb622215abd2e
+sha256: 44b0280f3c152d7bf5563caf76984720d46bde444672dcf66deec7dccb48bade
 
 ### entry-protocols-COMPACTION_RECOVERY-md {node:config_value}
 
@@ -322,6 +322,6 @@ sha256: 26c33476acf2ecf69b6342fe9123454e2b967482f2aeabbef1245f4a6406d0f2
 
 ### entry-AGENTS-md {node:config_value}
 
-guid: 5fb799cd-f778-4af2-af57-874152ddb1cd
+guid: 933890a3-f5aa-499c-853b-ba757e237e91
 path: AGENTS.md
-sha256: 6b5ec090c412335688263fb47d175d3d1a53f72be199a4c4a4e0f70e6e52c5e0
+sha256: ecaf305c84f03f63ee0d1392c39eedcab2887ee3d4d3c163f19118c60ef4cdbb

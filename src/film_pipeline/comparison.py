@@ -16,7 +16,13 @@ from film_pipeline.prompting import effective_variant_id
 from film_pipeline.reporting import _combined_rubric_rows, _event_field
 from film_pipeline.settings import repo_root
 
+try:
+    from film_pipeline import jobs as _jobs_module
+except ImportError:  # pragma: no cover
+    _jobs_module = None
+
 COMPARISON_CONFIG = "config/comparison-prompts.yaml"
+CUSTOM_QUEUE_SET_ID = "custom_queue"
 
 PROMPT_SET_FILENAME_ALIASES: dict[str, str] = {
     "smoke_one": "smoke",
@@ -149,6 +155,126 @@ def _variant_for_prompt(
     return effective_variant_id(batch_variant)
 
 
+def _job_progress(comparison_job_id: str | None, current: int, total: int) -> None:
+    if not comparison_job_id or not _jobs_module:
+        return
+    _jobs_module.update_job(
+        comparison_job_id,
+        progress={"current": current, "total": total},
+    )
+
+
+def _expand_prompt_runs(
+    prompts: list[dict[str, Any]],
+    *,
+    iterations: int = 1,
+    base_seed: int = 101,
+) -> list[dict[str, Any]]:
+    """Expand prompt list with iteration seeds (base_seed + iteration index)."""
+    if iterations < 1:
+        raise ValueError("iterations must be >= 1")
+    expanded: list[dict[str, Any]] = []
+    for prompt_entry in prompts:
+        for iteration in range(iterations):
+            expanded.append(
+                {
+                    **prompt_entry,
+                    "seed": int(base_seed) + iteration,
+                    "iteration": iteration + 1,
+                }
+            )
+    return expanded
+
+
+def _run_comparison_loop(
+    *,
+    profile: str,
+    candidate_ids: list[str],
+    set_id: str,
+    prompts: list[dict[str, Any]],
+    comparison_job_id: str | None,
+    prompting_variant: str | None,
+    config_dir: Path | None,
+) -> list[dict[str, Any]]:
+    runs: list[dict[str, Any]] = []
+    run_index = 0
+    plan: list[tuple[str, dict[str, Any], int | None, str | None]] = []
+    for candidate_id in candidate_ids:
+        for prompt_entry in prompts:
+            seeds = prompt_entry.get("seeds")
+            if seeds is not None:
+                seed_list = seeds
+            elif "seed" in prompt_entry:
+                seed_list = [prompt_entry["seed"]]
+            else:
+                seed_list = [None]
+            variant = _variant_for_prompt(prompt_entry, prompting_variant)
+            for seed in seed_list:
+                plan.append((candidate_id, prompt_entry, seed, variant))
+
+    total = len(plan)
+    for idx, (candidate_id, prompt_entry, seed, variant) in enumerate(plan, start=1):
+        _job_progress(comparison_job_id, idx, total)
+        tier_label = candidate_report_tier(candidate_id, config_dir)
+        basename = comparison_output_basename(candidate_id, set_id, run_index)
+        run_index += 1
+        try:
+            result = comfy_client.generate_for_candidate(
+                candidate_id,
+                prompt_entry["text"],
+                seed=seed,
+                host_profile=profile,
+                tier=tier_label,
+                prompt_set_id=set_id,
+                prompt_id=prompt_entry["id"],
+                comparison_job_id=comparison_job_id,
+                prompting_variant=variant,
+                output_basename=basename,
+            )
+            runs.append(
+                {
+                    "ok": True,
+                    "candidate_id": candidate_id,
+                    "prompt_id": prompt_entry["id"],
+                    "seed": seed,
+                    "iteration": prompt_entry.get("iteration"),
+                    "wall_seconds": result.get("wall_seconds"),
+                    "output_path": result.get("output_path"),
+                    "event_id": result.get("event_id"),
+                    "prompting_variant": variant,
+                }
+            )
+        except (FileNotFoundError, TimeoutError, httpx.HTTPError, json.JSONDecodeError) as exc:
+            emit_model_comparison(
+                candidate_id=candidate_id,
+                host_profile=profile,
+                tier=tier_label,
+                outcome="failed",
+                extra={
+                    "prompt_set_id": set_id,
+                    "prompt_id": prompt_entry["id"],
+                    "seed": seed,
+                    "comparison_job_id": comparison_job_id,
+                    "error": str(exc),
+                },
+                scene_id=prompt_entry["id"],
+                condition="comparison",
+                prompting_variant=variant,
+            )
+            runs.append(
+                {
+                    "ok": False,
+                    "candidate_id": candidate_id,
+                    "prompt_id": prompt_entry["id"],
+                    "seed": seed,
+                    "iteration": prompt_entry.get("iteration"),
+                    "error": str(exc),
+                    "prompting_variant": variant,
+                }
+            )
+    return runs
+
+
 def run_comparison_batch(
     *,
     profile: str,
@@ -165,73 +291,67 @@ def run_comparison_batch(
         raise ComfyUnavailableError("ComfyUI is not reachable; set COMFYUI_URL and start ComfyUI")
 
     set_id, prompts = _resolve_prompt_set(prompt_set_id, config_dir)
-    runs: list[dict[str, Any]] = []
-    run_index = 0
-    for candidate_id in candidate_ids:
-        tier_label = candidate_report_tier(candidate_id, config_dir)
-        for prompt_entry in prompts:
-            variant = _variant_for_prompt(prompt_entry, prompting_variant)
-            for seed in prompt_entry["seeds"]:
-                basename = comparison_output_basename(candidate_id, set_id, run_index)
-                run_index += 1
-                try:
-                    result = comfy_client.generate_for_candidate(
-                        candidate_id,
-                        prompt_entry["text"],
-                        seed=seed,
-                        host_profile=profile,
-                        tier=tier_label,
-                        prompt_set_id=set_id,
-                        prompt_id=prompt_entry["id"],
-                        comparison_job_id=comparison_job_id,
-                        prompting_variant=variant,
-                        output_basename=basename,
-                    )
-                    runs.append(
-                        {
-                            "ok": True,
-                            "candidate_id": candidate_id,
-                            "prompt_id": prompt_entry["id"],
-                            "seed": seed,
-                            "wall_seconds": result.get("wall_seconds"),
-                            "output_path": result.get("output_path"),
-                            "event_id": result.get("event_id"),
-                            "prompting_variant": variant,
-                        }
-                    )
-                except (FileNotFoundError, TimeoutError, httpx.HTTPError, json.JSONDecodeError) as exc:
-                    emit_model_comparison(
-                        candidate_id=candidate_id,
-                        host_profile=profile,
-                        tier=tier_label,
-                        outcome="failed",
-                        extra={
-                            "prompt_set_id": set_id,
-                            "prompt_id": prompt_entry["id"],
-                            "seed": seed,
-                            "comparison_job_id": comparison_job_id,
-                            "error": str(exc),
-                        },
-                        scene_id=prompt_entry["id"],
-                        condition="comparison",
-                        prompting_variant=variant,
-                    )
-                    runs.append(
-                        {
-                            "ok": False,
-                            "candidate_id": candidate_id,
-                            "prompt_id": prompt_entry["id"],
-                            "seed": seed,
-                            "error": str(exc),
-                            "prompting_variant": variant,
-                        }
-                    )
+    runs = _run_comparison_loop(
+        profile=profile,
+        candidate_ids=candidate_ids,
+        set_id=set_id,
+        prompts=prompts,
+        comparison_job_id=comparison_job_id,
+        prompting_variant=prompting_variant,
+        config_dir=config_dir,
+    )
 
     ok_count = sum(1 for r in runs if r.get("ok"))
     return {
         "profile": profile,
         "prompt_set_id": set_id,
         "comparison_job_id": comparison_job_id,
+        "runs": runs,
+        "totals": {"attempted": len(runs), "ok": ok_count, "failed": len(runs) - ok_count},
+    }
+
+
+def run_custom_queue_batch(
+    *,
+    profile: str,
+    candidate_ids: list[str],
+    prompt_texts: list[str],
+    iterations: int = 1,
+    base_seed: int = 101,
+    comparison_job_id: str | None = None,
+    prompting_variant: str | None = None,
+    config_dir: Path | None = None,
+) -> dict[str, Any]:
+    if not candidate_ids:
+        raise ValueError("candidate_ids must not be empty")
+    cleaned = [str(t).strip() for t in prompt_texts if str(t).strip()]
+    if not cleaned:
+        raise ValueError("At least one prompt line is required")
+    _validate_candidates(profile, candidate_ids)
+    if not comfy_client.ping():
+        raise ComfyUnavailableError("ComfyUI is not reachable; set COMFYUI_URL and start ComfyUI")
+
+    base_prompts: list[dict[str, Any]] = []
+    for i, text in enumerate(cleaned):
+        base_prompts.append({"id": f"queue_{i}", "text": text, "seeds": None})
+    prompts = _expand_prompt_runs(base_prompts, iterations=iterations, base_seed=base_seed)
+    runs = _run_comparison_loop(
+        profile=profile,
+        candidate_ids=candidate_ids,
+        set_id=CUSTOM_QUEUE_SET_ID,
+        prompts=prompts,
+        comparison_job_id=comparison_job_id,
+        prompting_variant=prompting_variant,
+        config_dir=config_dir,
+    )
+    ok_count = sum(1 for r in runs if r.get("ok"))
+    return {
+        "profile": profile,
+        "prompt_set_id": CUSTOM_QUEUE_SET_ID,
+        "comparison_job_id": comparison_job_id,
+        "iterations": iterations,
+        "base_seed": base_seed,
+        "prompt_count": len(cleaned),
         "runs": runs,
         "totals": {"attempted": len(runs), "ok": ok_count, "failed": len(runs) - ok_count},
     }

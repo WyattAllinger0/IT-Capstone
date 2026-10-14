@@ -102,15 +102,6 @@ verify_via: GET /api/health on workbench
 detected_at: install-time
 detected_via: install-time-auto-detect
 
-## kulla-mcp {node:config_value}
-
-available: partial
-tool: user-kulla MCP (Kulla Studio control plane when running)
-operator_visible: true
-verify_via: kulla_pull_context / setup_session in Cursor
-notes: Workbench logs planner sessions to kulla/ledger/ when KULLA_ENABLED=true.
-detected_at: install-time
-detected_via: operator-interview
 EOF
 fi
 
@@ -138,4 +129,4 @@ Release artifacts in repo: \`kulla-framework-v0.13.29.tar\`, \`kulla-framework-v
 EOF
 fi
 
-echo "==> Done. Set KULLA_ENABLED=true in .env and register this repo in Kulla Studio (see docs/runbooks/kulla-substrate.md)."
+echo "==> Done. Substrate-only: see docs/runbooks/kulla-substrate.md. Optional KULLA_ENABLED=true in .env for workbench session logs."

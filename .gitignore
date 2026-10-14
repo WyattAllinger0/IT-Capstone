@@ -1,6 +1,9 @@
 # Cursor 
 .cursor/
 
+# Kulla MCP registration — substrate-only repo; do not commit project MCP config
+.mcp.json
+
 # Secrets 
 .env
 .env.local
