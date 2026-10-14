@@ -65,11 +65,15 @@ Optional: **Results** tab rubric form with `comparison_event_id` in API (Compare
 
 ## F. Spark leg (when hardware ready)
 
-- [ ] Comfy + weights on Spark
-- [ ] Workbench on Spark OR remote Comfy tunnel with matching profile
-- [ ] `.env`: `FILM_STACK_PROFILE=spark`, same `EVENTS_STORE_URL` as team store
-- [ ] Compare → **midterm** → **ltx23**, **hunyuan**, **wan22** (workflows exported on Spark)
-- [ ] Score + export; merge with 5070 CSV for final Phase 1 selection
+**5070 midterm is frozen** — do not rerun Compare on 5070 unless methodology changes.
+
+Follow **[dgx-spark-phase1.md](./dgx-spark-phase1.md)** (install, production spec, OneDrive, remote access).
+
+- [ ] Comfy + weights on Spark (LTX, Hunyuan, Wan 2.2 **14B** T2V)
+- [ ] Workbench + Events on Spark; team access via VPN/SSH tunnel
+- [ ] `.env`: `FILM_STACK_PROFILE=spark`, shared `EVENTS_STORE_URL` + `EVENTS_API_KEY`
+- [ ] Compare → **midterm** → **ltx23**, **hunyuan**, **wan22_14b**
+- [ ] Score + export; merge with **frozen** 5070 CSV for final Phase 1 selection
 
 ## G. Done criteria (5070 leg)
 

@@ -189,26 +189,48 @@
       <pre id="compare-run-out"></pre>
     </section>
     <section class="panel">
+      <h2>Prompt queue (custom batch)</h2>
+      <p class="hint">
+        Enter one prompt per line, set iterations (seeds use base seed + iteration index), select candidates, then run.
+        Leave this tab open until the job finishes. Outputs use prompt set <code>custom_queue</code>.
+      </p>
+      <label>
+        Prompts (one per line)
+        <textarea id="compare-queue-prompts" rows="5" placeholder="Prompt 1&#10;Prompt 2"></textarea>
+      </label>
+      <label>
+        Iterations per prompt
+        <input id="compare-queue-iterations" type="number" min="1" max="32" value="1" />
+      </label>
+      <label>
+        Base seed
+        <input id="compare-queue-base-seed" type="number" value="101" />
+      </label>
+      <div class="actions">
+        <button type="button" id="btn-comparison-queue-run">Run prompt queue</button>
+      </div>
+      <p id="compare-queue-banner" class="hint" hidden>Queue job running — do not close this tab until complete.</p>
+    </section>
+    <section class="panel">
       <h2>Rubric (what you are scoring)</h2>
       <p id="compare-rubric-scale" class="hint">Loading rubric…</p>
       <ul id="compare-rubric-dimensions" class="rubric-dimension-list"></ul>
-      <p class="hint">Submit one row per dimension per clip. Mean rubric on the table averages all dimension scores for that comparison event id.</p>
+      <p class="hint">Save all five scores at once. Mean rubric on the table averages dimension scores for that comparison event id (deduped per reviewer).</p>
     </section>
     <section class="panel">
       <h2>Score a comparison clip</h2>
-      <p class="hint">Click <strong>Score</strong> on a row below, or enter ids manually. Use comparison event id so Wan 2.1 and 2.2 stay distinct.</p>
-      <form id="compare-rubric-form" class="rubric-form">
+      <p class="hint">Click <strong>Score</strong> on a row below. Use comparison event id so Wan 2.1 and 2.2 stay distinct.</p>
+      <form id="compare-rubric-form" class="rubric-form compare-rubric-form-wide">
         <label>Comparison event id <input name="comparison_event_id" id="compare-rubric-event-id" required /></label>
         <label>Scene / prompt id <input name="scene_id" id="compare-rubric-scene-id" required /></label>
         <label>Reviewer name <input name="reviewer_name" id="compare-rubric-reviewer" required placeholder="Your name" /></label>
-        <label>
-          Dimension
-          <select name="dimension" id="compare-rubric-dimension" required>
-            <option value="">Loading…</option>
-          </select>
-        </label>
-        <label>Score (1–5) <input name="score" type="number" min="1" max="5" step="0.1" required /></label>
-        <button type="submit">Save rubric for this clip</button>
+        <div class="actions rubric-form-actions">
+          <button type="button" id="btn-compare-rubric-retrieve">Retrieve my scores</button>
+          <button type="button" id="btn-compare-rubric-delete">Delete my scores</button>
+        </div>
+        <div id="compare-rubric-score-grid" class="rubric-score-grid"></div>
+        <p id="compare-rubric-submitted" class="hint">Submitted reviews: —</p>
+        <button type="submit">Save all scores</button>
       </form>
       <pre id="compare-rubric-out"></pre>
     </section>

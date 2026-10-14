@@ -25,6 +25,7 @@ def create_job(*, kind: str, meta: dict[str, Any] | None = None) -> str:
             "meta": dict(meta or {}),
             "result": None,
             "error": None,
+            "progress": None,
         }
     return job_id
 

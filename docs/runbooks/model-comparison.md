@@ -29,7 +29,7 @@ Edit [`config/model-catalog.yaml`](../../config/model-catalog.yaml):
 | Profile | Candidates |
 |---------|------------|
 | `5070` | `wan21`, `wan22` |
-| `spark` | `wan21`, `wan22`, `ltx23`, `hunyuan` |
+| `spark` | `ltx23`, `hunyuan`, `wan22_14b` (Phase 1 production); `wan21` / `wan22` (5B) optional for wiring only |
 
 ## Prompt sets
 
@@ -69,7 +69,7 @@ ComfyUI on `:8188`. Open http://127.0.0.1:8787 → **Compare**.
 
 Same repo; `FILM_STACK_PROFILE=spark`. Point all machines at the same `EVENTS_STORE_URL` (Tailscale) so 5070 and Spark rows merge.
 
-Compare → profile **spark** → candidates **ltx23**, **hunyuan**, **wan22** → same prompt set **midterm** → Run → score → export.
+Compare → profile **spark** → candidates **ltx23**, **hunyuan**, **wan22_14b** → prompt set **midterm** (9 jobs) → Run → score → export. Use production spec in [`config/spark-generation-spec.yaml`](../../config/spark-generation-spec.yaml). Full steps: [dgx-spark-phase1.md](./dgx-spark-phase1.md).
 
 ## API (optional)
 

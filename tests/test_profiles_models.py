@@ -37,9 +37,10 @@ def test_5070_includes_wan22_candidate_not_hunyuan(repo_tmp: Path) -> None:
     assert "ltx23" not in ids
 
 
-def test_spark_includes_all_catalog_candidates(repo_tmp: Path) -> None:
+def test_spark_phase1_production_candidates(repo_tmp: Path) -> None:
     ids = {c.id for c in candidates_for_profile("spark")}
-    assert ids >= {"wan22", "ltx23", "hunyuan"}
+    assert ids >= {"wan22_14b", "ltx23", "hunyuan"}
+    assert "wan22" not in ids  # 5B TI2V is 5070 consumer leg only
 
 
 def test_unknown_profile_has_no_candidates(repo_tmp: Path) -> None:

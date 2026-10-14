@@ -391,38 +391,82 @@ async function loadCompareCandidates() {
   }
 }
 
-function fillCompareRubricForm(row) {
+let compareRubricDimensions = [];
+
+async function fillCompareRubricForm(row) {
   document.getElementById("compare-rubric-event-id").value = row.event_id || "";
   document.getElementById("compare-rubric-scene-id").value = row.scene_id || row.prompt_id || "";
   document.getElementById("compare-rubric-out").textContent = "";
+  clearCompareRubricScoreInputs();
+  await refreshCompareSubmittedReviewers();
+  const reviewer = String(document.getElementById("compare-rubric-reviewer").value || "").trim();
+  if (reviewer) {
+    document.getElementById("btn-compare-rubric-retrieve").click();
+  }
+}
+
+function clearCompareRubricScoreInputs() {
+  for (const input of document.querySelectorAll(".compare-rubric-score-input")) {
+    input.value = "";
+  }
 }
 
 function renderCompareRubricReference(data) {
   const scaleEl = document.getElementById("compare-rubric-scale");
   const listEl = document.getElementById("compare-rubric-dimensions");
-  const sel = document.getElementById("compare-rubric-dimension");
-  if (!sel || !scaleEl || !listEl) return;
+  const grid = document.getElementById("compare-rubric-score-grid");
+  if (!grid || !scaleEl || !listEl) return;
+  compareRubricDimensions = data.dimensions || [];
   const scale = data.scale || {};
   scaleEl.textContent =
     scale.label ||
     `Score each dimension from ${scale.min ?? 1} to ${scale.max ?? 5}.`;
   listEl.innerHTML = "";
-  sel.innerHTML = "";
-  for (const d of data.dimensions || []) {
+  grid.innerHTML = "";
+  for (const d of compareRubricDimensions) {
     const li = document.createElement("li");
     const desc = d.description ? ` — ${d.description}` : "";
     li.textContent = `${d.label || d.id} (${d.id})${desc}`;
     listEl.appendChild(li);
-    const opt = document.createElement("option");
-    opt.value = d.id;
-    opt.textContent = d.label || d.id;
-    sel.appendChild(opt);
+    const label = document.createElement("label");
+    label.textContent = d.label || d.id;
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = String(scale.min ?? 1);
+    input.max = String(scale.max ?? 5);
+    input.step = "0.1";
+    input.required = true;
+    input.dataset.dimension = d.id;
+    input.className = "compare-rubric-score-input";
+    label.appendChild(input);
+    grid.appendChild(label);
   }
 }
 
 async function loadCompareRubricConfig() {
   const data = await fetchJson("/api/rubric/config");
   renderCompareRubricReference(data);
+}
+
+async function refreshCompareSubmittedReviewers() {
+  const el = document.getElementById("compare-rubric-submitted");
+  const eventId = String(document.getElementById("compare-rubric-event-id")?.value || "").trim();
+  if (!el) return;
+  if (!eventId) {
+    el.textContent = "Submitted reviews: —";
+    return;
+  }
+  try {
+    const data = await fetchJson(
+      `/api/rubric/reviewers?comparison_event_id=${encodeURIComponent(eventId)}`,
+    );
+    const names = data.reviewers || [];
+    el.textContent = names.length
+      ? `Submitted reviews: ${names.join(", ")}`
+      : "Submitted reviews: (none yet)";
+  } catch (err) {
+    el.textContent = `Submitted reviews: (could not load — ${err})`;
+  }
 }
 
 async function loadCompareResults() {
@@ -445,7 +489,9 @@ async function loadCompareResults() {
       <td>${row.mean_rubric != null ? row.mean_rubric : ""}</td>
       <td><button type="button" class="btn-score-clip">Score</button></td>
     `;
-    tr.querySelector(".btn-score-clip").addEventListener("click", () => fillCompareRubricForm(row));
+    tr.querySelector(".btn-score-clip").addEventListener("click", () => {
+      fillCompareRubricForm(row).catch(console.error);
+    });
     tbody.appendChild(tr);
   }
 }
@@ -519,7 +565,12 @@ document.getElementById("btn-comparison-run").addEventListener("click", async ()
     let finalPayload = data;
     if (data.status === "running" && data.job_id) {
       const job = await pollJobUntilDone(data.job_id, (j) => {
-        out.textContent = `Job ${data.job_id}: ${j.status}…`;
+        const prog = j.progress;
+        if (prog && prog.total) {
+          out.textContent = `Job ${data.job_id}: run ${prog.current}/${prog.total} (${j.status})…`;
+        } else {
+          out.textContent = `Job ${data.job_id}: ${j.status}…`;
+        }
       });
       finalPayload = { job_id: data.job_id, status: job.status, summary: job.result, error: job.error };
     }
@@ -538,29 +589,146 @@ document.getElementById("btn-comparison-export").addEventListener("click", () =>
   window.location.href = "/api/comparison/export.csv";
 });
 
+document.getElementById("btn-comparison-queue-run").addEventListener("click", async () => {
+  const out = document.getElementById("compare-run-out");
+  const banner = document.getElementById("compare-queue-banner");
+  const candidateIds = selectedCompareCandidates();
+  const raw = String(document.getElementById("compare-queue-prompts")?.value || "");
+  const prompts = raw
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!candidateIds.length) {
+    out.textContent = "Select at least one candidate.";
+    return;
+  }
+  if (!prompts.length) {
+    out.textContent = "Enter at least one prompt line.";
+    return;
+  }
+  if (banner) banner.hidden = false;
+  out.textContent = "Starting prompt queue (ComfyUI must be up)…";
+  try {
+    const data = await fetchJson("/api/comparison/queue-run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        profile: document.getElementById("compare-profile").value,
+        candidate_ids: candidateIds,
+        prompts,
+        iterations: Number(document.getElementById("compare-queue-iterations")?.value || 1),
+        base_seed: Number(document.getElementById("compare-queue-base-seed")?.value || 101),
+        prompting_variant: document.getElementById("compare-prompting-variant").value || null,
+        async_job: true,
+      }),
+    });
+    let finalPayload = data;
+    if (data.status === "running" && data.job_id) {
+      const job = await pollJobUntilDone(data.job_id, (j) => {
+        const prog = j.progress;
+        if (prog && prog.total) {
+          out.textContent = `Queue ${data.job_id}: run ${prog.current}/${prog.total} (${j.status})…`;
+        } else {
+          out.textContent = `Queue ${data.job_id}: ${j.status}…`;
+        }
+      });
+      finalPayload = { job_id: data.job_id, status: job.status, summary: job.result, error: job.error };
+    }
+    out.textContent = JSON.stringify(finalPayload, null, 2);
+    await Promise.all([loadCompareResults(), loadLedger()]);
+  } catch (err) {
+    out.textContent = String(err);
+  } finally {
+    if (banner) banner.hidden = true;
+  }
+});
+
+document.getElementById("compare-rubric-event-id")?.addEventListener("change", () => {
+  refreshCompareSubmittedReviewers().catch(console.error);
+});
+
+document.getElementById("btn-compare-rubric-retrieve").addEventListener("click", async () => {
+  const out = document.getElementById("compare-rubric-out");
+  const eventId = String(document.getElementById("compare-rubric-event-id").value || "").trim();
+  const reviewer = String(document.getElementById("compare-rubric-reviewer").value || "").trim();
+  if (!eventId || !reviewer) {
+    out.textContent = "Enter comparison event id and reviewer name.";
+    return;
+  }
+  out.textContent = "Loading…";
+  try {
+    const data = await fetchJson(
+      `/api/rubric/for-reviewer?comparison_event_id=${encodeURIComponent(eventId)}&reviewer_name=${encodeURIComponent(reviewer)}`,
+    );
+    if (!data.found) {
+      out.textContent = "No saved scores for this reviewer on this clip.";
+      clearCompareRubricScoreInputs();
+      return;
+    }
+    for (const input of document.querySelectorAll(".compare-rubric-score-input")) {
+      const dim = input.dataset.dimension;
+      if (dim && data.scores[dim] != null) {
+        input.value = String(data.scores[dim]);
+      }
+    }
+    out.textContent = "Loaded saved scores — edit and Save all to overwrite.";
+  } catch (err) {
+    out.textContent = String(err);
+  }
+});
+
+document.getElementById("btn-compare-rubric-delete").addEventListener("click", async () => {
+  const out = document.getElementById("compare-rubric-out");
+  const eventId = String(document.getElementById("compare-rubric-event-id").value || "").trim();
+  const reviewer = String(document.getElementById("compare-rubric-reviewer").value || "").trim();
+  if (!eventId || !reviewer) {
+    out.textContent = "Enter comparison event id and reviewer name.";
+    return;
+  }
+  if (!window.confirm(`Delete all rubric rows for ${reviewer} on this clip?`)) {
+    return;
+  }
+  out.textContent = "Deleting…";
+  try {
+    const data = await fetchJson(
+      `/api/rubric/for-reviewer?comparison_event_id=${encodeURIComponent(eventId)}&reviewer_name=${encodeURIComponent(reviewer)}`,
+      { method: "DELETE" },
+    );
+    clearCompareRubricScoreInputs();
+    out.textContent = JSON.stringify(data, null, 2);
+    await Promise.all([loadCompareResults(), refreshCompareSubmittedReviewers()]);
+  } catch (err) {
+    out.textContent = String(err);
+  }
+});
+
 document.getElementById("compare-rubric-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const out = document.getElementById("compare-rubric-out");
   const fd = new FormData(ev.target);
+  const scores = {};
+  for (const input of document.querySelectorAll(".compare-rubric-score-input")) {
+    const dim = input.dataset.dimension;
+    if (!dim) continue;
+    scores[dim] = Number(input.value);
+  }
   const body = {
     scene_id: fd.get("scene_id"),
     comparison_event_id: fd.get("comparison_event_id"),
     reviewer_name: String(fd.get("reviewer_name") || "").trim(),
-    dimension: fd.get("dimension"),
-    score: Number(fd.get("score")),
-    iteration: 1,
+    scores,
     condition: "comparison",
-    notes: null,
+    upsert: true,
   };
   out.textContent = "Saving…";
   try {
-    const data = await fetchJson("/api/rubric", {
+    const data = await fetchJson("/api/rubric/batch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
     out.textContent = JSON.stringify(data, null, 2);
-    await loadCompareResults();
+    await Promise.all([loadCompareResults(), refreshCompareSubmittedReviewers()]);
   } catch (err) {
     out.textContent = String(err);
   }

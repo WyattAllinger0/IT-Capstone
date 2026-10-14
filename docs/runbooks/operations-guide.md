@@ -4,7 +4,8 @@ Team 8 capstone: run ComfyUI on GPU hosts, drive batches from **Workbench Compar
 
 - **Dev quick start:** [workbench-local.md](./workbench-local.md)
 - **5070 checklist (legacy short form):** [phase1-5070-operator.md](./phase1-5070-operator.md)
-- **Spark install detail:** [spark-ubuntu-setup.md](./spark-ubuntu-setup.md)
+- **Spark Phase 1 runbook:** [dgx-spark-phase1.md](./dgx-spark-phase1.md) (install, production spec, OneDrive, remote access)
+- **Spark short index:** [spark-ubuntu-setup.md](./spark-ubuntu-setup.md)
 - **Known UX backlog:** [../backlog/workbench-operator-ux.md](../backlog/workbench-operator-ux.md)
 
 ---
@@ -60,6 +61,17 @@ Open http://127.0.0.1:8787 — health should show Comfy + events store reachable
 
 Compare output filenames (automatic): `{candidate}_{prompt_set}_{index}` under Comfy `output/video/` (e.g. `wan22_midterm_0`).
 
+### Prompt queue (Compare tab)
+
+Long unattended batches on Spark (or any GPU host):
+
+- Enter **one prompt per line**, set **samples per prompt** (independent takes with seeds `starting_seed`, `starting_seed+1`, …).
+- **Samples are not video refinement** — each run is a full new Comfy job; the previous MP4 is not used as input.
+- Planned run count: `prompts × samples × candidates` (shown in the UI before **Run prompt queue**).
+- Events use `prompt_set_id: custom_queue`. YAML prompt sets (`midterm`, etc.) are separate from the queue.
+
+**Not the same as:** Film tab **retry** (agent + new prompt after evaluate), Comfy **sampler steps** inside one workflow, or future **clip refine** (upload + I2V).
+
 ### Prompt sets
 
 [`config/comparison-prompts.yaml`](../../config/comparison-prompts.yaml):
@@ -72,7 +84,7 @@ Compare output filenames (automatic): `{candidate}_{prompt_set}_{index}` under C
 
 ### Rubric
 
-Dimensions in [`config/rubric.yaml`](../../config/rubric.yaml). On **Compare**: read the rubric panel, click **Score** on a row, submit **one dimension at a time** with **reviewer name**. Mean rubric averages all dimension scores for that **comparison event id**.
+Dimensions in [`config/rubric.yaml`](../../config/rubric.yaml). On **Compare**: click **Score** on a row, enter all five dimensions, **Save all** with **reviewer name**. Mean rubric averages dimension scores for that **comparison event id** (deduped per reviewer).
 
 ### Exports
 
@@ -143,15 +155,19 @@ Export Phase 1 CSV; collect clips from Comfy `output\video\`; slide note: 5070 s
 
 ### Profile
 
-`.env`: `FILM_STACK_PROFILE=spark`. Compare shows **ltx23**, **hunyuan**, plus Wan tiers supported on Spark.
+`.env`: `FILM_STACK_PROFILE=spark`. Phase 1 midterm candidates: **ltx23**, **hunyuan**, **wan22_14b** (Wan 2.2 T2V **14B** — not the 5B TI2V used on 5070).
+
+### Production spec
+
+Spark comparison runs use [`config/spark-generation-spec.yaml`](../../config/spark-generation-spec.yaml) (default **1280×720**, 121 frames @ 24 fps, **40** steps, CFG **6.5**). 5070 consumer POC remains **832×480**, 30 steps, CFG 6.
 
 ### Operations
 
-Same Compare flow as 5070: export workflows on Spark, same prompt sets, shared `EVENTS_STORE_URL` to merge team events.
+Same Compare flow as 5070: prompt set **midterm**, shared `EVENTS_STORE_URL` to merge team events, export Phase 1 CSV and merge with frozen 5070 export.
 
-### Install
+### Install and remote access
 
-Follow [spark-ubuntu-setup.md](./spark-ubuntu-setup.md).
+Follow [dgx-spark-phase1.md](./dgx-spark-phase1.md) (Comfy, models, OneDrive `team-output`, SSH tunnels from Mac).
 
 ---
 

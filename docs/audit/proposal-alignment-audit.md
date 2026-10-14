@@ -9,7 +9,6 @@
 | ----------- | ------ |
 
 
-
 ---
 
 ## Proposal alignment (Tickets A–E)
@@ -26,8 +25,8 @@ Reviewer substitute verdict remains **REJECT** until operator checklist + F-003 
 
 ## Next steps
 
-3. Operator manual test per [workbench-local.md](../runbooks/workbench-local.md).  
-4. Fix F-003 (evaluate emits rubric_score).  
+1. Operator manual test per [workbench-local.md](../runbooks/workbench-local.md).  
+2. Fix F-003 (evaluate emits rubric_score).  
 
 ---
 

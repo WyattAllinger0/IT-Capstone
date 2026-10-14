@@ -12,8 +12,15 @@ candidates:
     workflow: workflows/wan22/ti2v_5b_smoke.json
     license: "Apache-2.0 (Comfy-Org repack)"
     report_tier: preview
-    min_profiles: ["5070", "4090", "spark", "mac"]
+    min_profiles: ["5070", "4090", "mac"]
     vram_hint_gb: 12
+  wan22_14b:
+    label: "Wan 2.2 T2V 14B (Spark production)"
+    workflow: workflows/wan22/t2v_14b_production.json
+    license: "Apache-2.0 (Comfy-Org repack)"
+    report_tier: production
+    min_profiles: [spark]
+    vram_hint_gb: 80
   ltx23:
     label: "LTX-Video 2.3 (placeholder)"
     workflow: workflows/ltx23/t2v_smoke.json
@@ -57,7 +64,7 @@ tiers:
     wan_version: "2.2"
     vram_hint_gb: 80
     min_profiles: [spark]
-    workflow: workflows/wan22/ti2v_5b_smoke.json
+    workflow: workflows/wan22/t2v_14b_production.json
   production_i2v:
     label: "Wan 2.2 I2V 14B (production)"
     wan_version: "2.2"

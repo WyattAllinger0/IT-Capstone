@@ -1,6 +1,8 @@
 # Cursor 
 .cursor/
 
+.mcp.json
+
 # Secrets 
 .env
 .env.local
