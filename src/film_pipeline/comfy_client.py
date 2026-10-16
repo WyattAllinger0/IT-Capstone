@@ -8,10 +8,15 @@ from typing import Any
 import httpx
 
 from film_pipeline.ledger import emit_model_comparison
-from film_pipeline.profiles import workflow_path_for_candidate, workflow_path_for_tier
+from film_pipeline.profiles import (
+    resolve_comparison_poll_s,
+    resolve_comparison_timeout_s,
+    workflow_path_for_candidate,
+    workflow_path_for_tier,
+)
 from film_pipeline.settings import get_settings
 
-# Wan 5B clips on consumer GPUs can exceed two minutes.
+# Default when no profile/env override (see resolve_comparison_timeout_s).
 DEFAULT_COMPARISON_TIMEOUT_S = 1800.0
 
 
@@ -143,7 +148,10 @@ def wait_for_history(
             data = resp.json()
             if prompt_id in data:
                 return data[prompt_id]
-            time.sleep(poll_s)
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                break
+            time.sleep(min(poll_s, remaining))
     raise TimeoutError(f"ComfyUI job {prompt_id} did not finish within {timeout_s}s")
 
 
@@ -154,6 +162,7 @@ def execute_workflow(
     seed: int | None = None,
     comfy_url: str | None = None,
     timeout_s: float = 120.0,
+    poll_s: float = 2.0,
     track_gpu_peak: bool = False,
     output_basename: str | None = None,
 ) -> dict[str, Any]:
@@ -183,7 +192,9 @@ def execute_workflow(
     try:
         queued = queue_prompt(workflow_copy, base_url=base)
         prompt_id = queued.get("prompt_id")
-        history = wait_for_history(prompt_id, base_url=base, timeout_s=timeout_s)
+        history = wait_for_history(
+            prompt_id, base_url=base, timeout_s=timeout_s, poll_s=poll_s
+        )
     finally:
         if tracker is not None:
             tracker.stop()
@@ -265,11 +276,16 @@ def generate_for_candidate(
     comparison_job_id: str | None = None,
     prompting_variant: str | None = None,
     comfy_url: str | None = None,
-    timeout_s: float = DEFAULT_COMPARISON_TIMEOUT_S,
+    timeout_s: float | None = None,
+    poll_s: float | None = None,
     output_basename: str | None = None,
 ) -> dict[str, Any]:
     from film_pipeline.prompting import effective_variant_id
 
+    resolved_timeout = resolve_comparison_timeout_s(
+        host_profile=host_profile, override=timeout_s
+    )
+    resolved_poll = resolve_comparison_poll_s(host_profile=host_profile, override=poll_s)
     path = workflow_path_for_candidate(candidate_id)
     workflow = load_workflow_path(path)
     result = execute_workflow(
@@ -277,7 +293,8 @@ def generate_for_candidate(
         prompt,
         seed=seed,
         comfy_url=comfy_url,
-        timeout_s=timeout_s,
+        timeout_s=resolved_timeout,
+        poll_s=resolved_poll,
         track_gpu_peak=True,
         output_basename=output_basename,
     )

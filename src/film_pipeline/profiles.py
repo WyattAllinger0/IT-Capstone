@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from film_pipeline.settings import repo_root
+from film_pipeline.settings import get_settings, repo_root
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,8 @@ class ProfileInfo:
     allowed_tiers: list[str]
     default_tier: str | None
     notes: str | None = None
+    comfy_comparison_timeout_s: float | None = None
+    comfy_comparison_poll_s: float | None = None
 
 
 def _load_yaml(path: Path) -> Any:
@@ -51,14 +54,50 @@ def load_profiles(config_dir: Path | None = None) -> dict[str, ProfileInfo]:
     for path in sorted(root.glob("*.yaml")):
         data = _load_yaml(path)
         pid = str(data["id"])
+        timeout = data.get("comfy_comparison_timeout_s")
+        poll = data.get("comfy_comparison_poll_s")
         profiles[pid] = ProfileInfo(
             id=pid,
             label=data["label"],
             allowed_tiers=list(data.get("allowed_tiers", [])),
             default_tier=data.get("default_tier"),
             notes=data.get("notes"),
+            comfy_comparison_timeout_s=float(timeout) if timeout is not None else None,
+            comfy_comparison_poll_s=float(poll) if poll is not None else None,
         )
     return profiles
+
+
+def resolve_comparison_timeout_s(
+    *,
+    host_profile: str | None,
+    override: float | None = None,
+) -> float:
+    if override is not None:
+        return override
+    if os.environ.get("COMFY_COMPARISON_TIMEOUT_S") is not None:
+        return float(os.environ["COMFY_COMPARISON_TIMEOUT_S"])
+    if host_profile:
+        prof = load_profiles().get(host_profile)
+        if prof and prof.comfy_comparison_timeout_s is not None:
+            return prof.comfy_comparison_timeout_s
+    return get_settings().comfy_comparison_timeout_s
+
+
+def resolve_comparison_poll_s(
+    *,
+    host_profile: str | None,
+    override: float | None = None,
+) -> float:
+    if override is not None:
+        return override
+    if os.environ.get("COMFY_COMPARISON_POLL_S") is not None:
+        return float(os.environ["COMFY_COMPARISON_POLL_S"])
+    if host_profile:
+        prof = load_profiles().get(host_profile)
+        if prof and prof.comfy_comparison_poll_s is not None:
+            return prof.comfy_comparison_poll_s
+    return get_settings().comfy_comparison_poll_s
 
 
 def load_tiers(config_dir: Path | None = None) -> dict[str, TierInfo]:
