@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     film_scene_max_attempts: int = 3
     film_projects_dir: str = "data/film-projects"
     ffmpeg_enabled: bool = True
+    comfy_comparison_timeout_s: float = 1800.0
+    comfy_comparison_poll_s: float = 300.0
 
 
 @lru_cache

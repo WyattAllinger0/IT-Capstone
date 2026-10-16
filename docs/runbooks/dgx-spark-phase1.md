@@ -75,12 +75,11 @@ Plan **200+ GB** free under `/opt/ai` (Wan 14B pair ~29 GB fp8 + LTX + Hunyuan +
 
 ### `extra_model_paths.yaml`
 
-Create under the Comfy **application** root (often `/opt/ai/ComfyUI/ComfyUI/extra_model_paths.yaml` — adjust if your tree differs):
+Create under the Comfy **application** root (`/opt/ai/ComfyUI/extra_model_paths.yaml`). Do **not** add `is_default:` — Comfy 0.40 treats boolean values as paths and crashes on startup.
 
 ```yaml
 film_capstone:
     base_path: /opt/ai/film-models/
-    is_default: true
     diffusion_models: diffusion_models/
     text_encoders: text_encoders/
     vae: vae/
@@ -97,7 +96,7 @@ film_capstone:
 
 ```bash
 sudo apt update
-sudo apt install -y git python3 python3-venv python3-pip ffmpeg tmux curl
+sudo apt install -y git python3 python3-venv python3-pip python3.12-dev build-essential ffmpeg tmux curl
 nvidia-smi   # must show GPU
 ```
 
@@ -123,6 +122,8 @@ EVENTS_API_KEY=<long-random-shared-secret>
 ```
 
 Use the **same** `EVENTS_API_KEY` on every machine that posts to this Events store.
+
+With `FILM_STACK_PROFILE=spark`, Compare batches use [`config/profiles/spark.yaml`](../../config/profiles/spark.yaml): **6h** max wait (`comfy_comparison_timeout_s: 21600`) and **5 min** history polling (`comfy_comparison_poll_s: 300`). Poll interval only affects how often Workbench checks Comfy—not generation speed. Override via `COMFY_COMPARISON_TIMEOUT_S` / `COMFY_COMPARISON_POLL_S` in `.env` if needed; **restart Workbench** after `.env` changes.
 
 ---
 
@@ -153,6 +154,18 @@ curl -s http://127.0.0.1:8188/system_stats | head
 ## 5. Model downloads
 
 Use a venv with `huggingface_hub` (`hf` CLI). **Do not commit weights to git.**
+
+**One-shot script (copy or `git pull` on Spark):** [`scripts/download-spark-models.sh`](../../scripts/download-spark-models.sh)
+
+```bash
+cd ~/IT-Capstone
+hf auth login   # once
+source .venv/bin/activate
+pip install -U huggingface_hub
+bash scripts/download-spark-models.sh
+```
+
+Use `tmux` for multi-hour downloads. Do not email heredocs — attach the script file or `scp` from your Mac.
 
 ### Wan 2.2 T2V 14B (production)
 
@@ -360,6 +373,8 @@ curl -s -X POST http://127.0.0.1:8787/api/comparison/run \
 | SSH tunnel drops mid-job | Use tmux on Spark; rerun failed rows only |
 | OneDrive stuck | Local disk full; check `onedrive --monitor` logs |
 | Wrong model on wan22 | Spark must use **wan22_14b** candidate, not 5070 5B TI2V |
+| Compare failed `did not finish within 1800s` but Comfy still running | Old Workbench timeout; `git pull` for profile 6h wait, or set `COMFY_COMPARISON_TIMEOUT_S=21600` and restart Workbench |
+| LTX/Hunyuan fail at text encode, `Python.h: No such file` | Install `python3.12-dev` + `build-essential` (§3); restart Comfy; first encode may JIT-compile Triton ~1–3 min |
 
 ---
 
