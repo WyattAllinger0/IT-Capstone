@@ -27,6 +27,7 @@ kulla/comm/
 
 # Python
 .venv/
+.pycache_compile/
 __pycache__/
 *.py[cod]
 *$py.class

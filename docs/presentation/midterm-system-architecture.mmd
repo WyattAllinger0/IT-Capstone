@@ -1,0 +1,71 @@
+%%{init: {'flowchart': {'padding': 28, 'nodeSpacing': 72, 'rankSpacing': 42}}}%%
+flowchart TB
+  subgraph column[" "]
+    direction TB
+
+    subgraph stack5070["RTX 5070 PC — Windows consumer POC — local today"]
+      direction TB
+      WB0["Film Workbench Operator UI — localhost:8787"]
+      EV0["Events API :8788 — local SQLite"]
+      CY0["ComfyUI :8188"]
+      GPU0["RTX 5070 — 12 GB VRAM"]
+      OUT0["output/video — Wan 2.1 / Wan 2.2 5B"]
+      WB0 --> EV0
+      WB0 --> CY0
+      CY0 --> GPU0
+      GPU0 --> OUT0
+    end
+
+    gapRow([" "])
+
+    subgraph rowMid[" "]
+      direction LR
+      subgraph agent["Optional agent path — either host"]
+        direction TB
+        OLL["Ollama — planner LLM + VLM"]
+        BIBLE["Story bible — per project JSON"]
+        OLL --> BIBLE
+      end
+      HPAD[" "]
+      subgraph planned["Planned — remote access not wired yet"]
+        direction TB
+        MAC["Laptop off-site"]
+        TUN["SSH tunnel — Spark :8787 / :8788 / :8188"]
+        MAC -.-> TUN
+      end
+    end
+
+    gapRow2([" "])
+
+    subgraph stackSpark["DGX Spark — Ubuntu production leg — local today"]
+      direction TB
+      WB1["Film Workbench Operator UI — localhost:8787"]
+      EV1["Events API :8788 — local SQLite"]
+      CY1["ComfyUI :8188"]
+      GPU1["DGX Spark — 128 GB unified memory"]
+      OUT1["output/video — LTX 2.3 / Hunyuan / Wan 14B"]
+      OD["OneDrive shared folder — team-output/video"]
+      WB1 --> EV1
+      WB1 --> CY1
+      CY1 --> GPU1
+      GPU1 --> OUT1
+      OUT1 --> OD
+    end
+
+    OUT0 --> gapRow --> OLL
+    BIBLE --> gapRow2 --> WB1
+    OD ~~~ MAC
+    TUN -.-> WB1
+    WB0 -.-> OLL
+    WB1 -.-> OLL
+  end
+
+  classDef gpu fill:#e8f4fc,stroke:#1a5490
+  classDef plannedNode fill:#f5f5f5,stroke:#888,stroke-dasharray: 5 5
+  classDef hide fill:none,stroke:none,color:#fff
+  classDef hideTitle fill:none,stroke:none,color:#fff
+  classDef hpad fill:none,stroke:none,color:#fff,min-width:120px
+  class column,rowMid hideTitle
+  class gapRow,gapRow2,HPAD hide
+  class GPU0,GPU1 gpu
+  class MAC,TUN plannedNode

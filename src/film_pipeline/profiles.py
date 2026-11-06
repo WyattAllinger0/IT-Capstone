@@ -7,6 +7,7 @@ from typing import Any
 
 import yaml
 
+from film_pipeline.memory_admission import AdmissionConfig
 from film_pipeline.settings import get_settings, repo_root
 
 
@@ -39,6 +40,12 @@ class ProfileInfo:
     comfy_comparison_poll_s: float | None = None
 
 
+@dataclass(frozen=True)
+class ComfyInstanceInfo:
+    url: str
+    candidates: list[str]
+
+
 def _load_yaml(path: Path) -> Any:
     with path.open(encoding="utf-8") as f:
         return yaml.safe_load(f)
@@ -46,6 +53,18 @@ def _load_yaml(path: Path) -> Any:
 
 def _catalog_path(config_dir: Path | None = None) -> Path:
     return (config_dir or repo_root() / "config") / "model-catalog.yaml"
+
+
+def _profiles_dir(config_dir: Path | None = None) -> Path:
+    return config_dir or repo_root() / "config" / "profiles"
+
+
+def profile_document(profile_id: str, config_dir: Path | None = None) -> dict[str, Any]:
+    path = _profiles_dir(config_dir) / f"{profile_id}.yaml"
+    if not path.is_file():
+        return {}
+    data = _load_yaml(path) or {}
+    return dict(data)
 
 
 def load_profiles(config_dir: Path | None = None) -> dict[str, ProfileInfo]:
@@ -98,6 +117,85 @@ def resolve_comparison_poll_s(
         if prof and prof.comfy_comparison_poll_s is not None:
             return prof.comfy_comparison_poll_s
     return get_settings().comfy_comparison_poll_s
+
+
+def _env_float(name: str) -> float | None:
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip():
+        return None
+    return float(raw)
+
+
+def _env_int(name: str) -> int | None:
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip():
+        return None
+    return int(raw)
+
+
+def comfy_instances_for_profile(profile_id: str) -> list[ComfyInstanceInfo]:
+    doc = profile_document(profile_id)
+    out: list[ComfyInstanceInfo] = []
+    for block in doc.get("comfy_instances") or []:
+        url = str(block.get("url") or "").strip()
+        if not url:
+            continue
+        candidates = [str(c) for c in block.get("candidates") or []]
+        out.append(ComfyInstanceInfo(url=url, candidates=candidates))
+    return out
+
+
+def resolve_comparison_parallelism(profile_id: str | None) -> int:
+    override = _env_int("FILM_COMPARISON_PARALLELISM")
+    if override is not None:
+        return max(1, override)
+    if profile_id:
+        doc = profile_document(profile_id)
+        val = doc.get("comparison_parallelism")
+        if val is not None:
+            return max(1, int(val))
+    return 1
+
+
+def resolve_admission_config(profile_id: str | None) -> AdmissionConfig | None:
+    if not profile_id:
+        return None
+    doc = profile_document(profile_id)
+    if doc.get("memory_budget_gb") is None:
+        return None
+    return AdmissionConfig(
+        memory_budget_gb=_env_float("FILM_MEMORY_BUDGET_GB")
+        or float(doc.get("memory_budget_gb", 128)),
+        memory_slush_gb=_env_float("FILM_MEMORY_SLUSH_GB")
+        or float(doc.get("memory_slush_gb", 20)),
+        max_pool_util=_env_float("FILM_MAX_POOL_UTIL")
+        or float(doc.get("max_pool_util", 0.85)),
+    )
+
+
+def resolve_chain_tail_frame_count(profile_id: str | None) -> int:
+    override = _env_int("FILM_CHAIN_TAIL_FRAME_COUNT")
+    if override is not None:
+        return max(1, override)
+    if profile_id:
+        doc = profile_document(profile_id)
+        val = doc.get("chain_tail_frame_count")
+        if val is not None:
+            return max(1, int(val))
+    return 24
+
+
+def segment_defaults_for_profile(profile_id: str) -> dict[str, Any]:
+    doc = profile_document(profile_id)
+    defaults = doc.get("segment_defaults") or {}
+    return dict(defaults)
+
+
+def job_vram_estimate_gb(profile_id: str, candidate_id: str) -> float:
+    candidates = load_candidates()
+    cand = candidates.get(candidate_id)
+    hint = float(cand.vram_hint_gb) if cand else 8.0
+    return max(hint, 1.0)
 
 
 def load_tiers(config_dir: Path | None = None) -> dict[str, TierInfo]:

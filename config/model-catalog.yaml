@@ -20,19 +20,19 @@ candidates:
     license: "Apache-2.0 (Comfy-Org repack)"
     report_tier: production
     min_profiles: [spark]
-    vram_hint_gb: 80
+    vram_hint_gb: 35
   ltx23:
     label: "LTX-Video 2.3 (placeholder)"
     workflow: workflows/ltx23/t2v_smoke.json
     license: "Check upstream model card before use"
     min_profiles: [spark]
-    vram_hint_gb: 32
+    vram_hint_gb: 35
   hunyuan:
     label: "Hunyuan Video (placeholder)"
     workflow: workflows/hunyuan/t2v_smoke.json
     license: "Check upstream model card before use"
     min_profiles: [spark]
-    vram_hint_gb: 24
+    vram_hint_gb: 35
 
 tiers:
   smoke:
@@ -62,7 +62,7 @@ tiers:
   production:
     label: "Wan 2.2 T2V 14B (production)"
     wan_version: "2.2"
-    vram_hint_gb: 80
+    vram_hint_gb: 40
     min_profiles: [spark]
     workflow: workflows/wan22/t2v_14b_production.json
   production_i2v:

@@ -2,48 +2,37 @@
 """Validate Comfy API workflow exports for Workbench Compare (UX-022)."""
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-WORKFLOWS = [
+sys.path.insert(0, str(REPO / "src"))
+
+from film_pipeline.comfy_workflow_lint import (  # noqa: E402
+    lint_compare_smoke,
+    lint_wan22_fmlf_chain,
+)
+
+WORKFLOWS_SMOKE = [
     REPO / "workflows/wan21/t2v_13b_smoke.json",
     REPO / "workflows/wan22/ti2v_5b_smoke.json",
 ]
 
-
-def lint(path: Path) -> list[str]:
-    errs: list[str] = []
-    if not path.is_file():
-        return [f"missing file: {path}"]
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if len(data) < 5:
-        errs.append(f"{path.name}: too few nodes — likely placeholder, export API format from Comfy")
-    has_positive = False
-    has_save = False
-    for node in data.values():
-        if not isinstance(node, dict):
-            continue
-        meta = node.get("_meta") if isinstance(node.get("_meta"), dict) else {}
-        title = str(meta.get("title") or "").lower()
-        if "positive" in title and "clip" in str(node.get("class_type", "")).lower() or (
-            "positive" in title and "text" in str(node.get("class_type", "")).lower()
-        ):
-            has_positive = True
-        if node.get("class_type") in ("SaveVideo", "VHS_VideoCombine"):
-            has_save = True
-    if not has_positive:
-        errs.append(f"{path.name}: no CLIP node with 'Positive' in title (prompt inject)")
-    if not has_save:
-        errs.append(f"{path.name}: no SaveVideo node found")
-    return errs
+# Optional Wan 14B FMLF chain export — placeholder until operator replaces with real Comfy export
+FMLF_CHAIN = REPO / "workflows/wan22/i2v_14b_fmlf_chain.json"
 
 
 def main() -> int:
     all_errs: list[str] = []
-    for wf in WORKFLOWS:
-        all_errs.extend(lint(wf))
+    for wf in WORKFLOWS_SMOKE:
+        all_errs.extend(lint_compare_smoke(wf))
+    if FMLF_CHAIN.is_file():
+        all_errs.extend(lint_wan22_fmlf_chain(FMLF_CHAIN))
+    else:
+        print(
+            f"skip: {FMLF_CHAIN.name} not present yet (export on Spark, see wan22-chain-workflow-workbook.md Part 2c)",
+            file=sys.stderr,
+        )
     if all_errs:
         for e in all_errs:
             print(e, file=sys.stderr)

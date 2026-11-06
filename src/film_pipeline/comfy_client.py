@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,33 @@ from film_pipeline.profiles import (
     workflow_path_for_candidate,
     workflow_path_for_tier,
 )
-from film_pipeline.settings import get_settings
+from film_pipeline.settings import get_settings, repo_root
+
+
+def resolve_comfy_output_path(relative: str | None) -> Path | None:
+    """Map Comfy history relative path to a local filesystem path."""
+    if not relative or not str(relative).strip():
+        return None
+    rel = Path(str(relative).strip())
+    if rel.is_absolute() and rel.is_file():
+        return rel
+    settings = get_settings()
+    env_root = (settings.comfy_output_dir or os.environ.get("COMFY_OUTPUT_DIR") or "").strip()
+    candidates: list[Path] = []
+    if env_root:
+        candidates.append(Path(env_root))
+    candidates.extend(
+        [
+            repo_root() / "output",
+            Path.home() / "ComfyUI" / "output",
+            Path("/opt/ai/ComfyUI/output"),
+        ]
+    )
+    for root in candidates:
+        full = (root / rel).resolve()
+        if full.is_file():
+            return full
+    return None
 
 # Default when no profile/env override (see resolve_comparison_timeout_s).
 DEFAULT_COMPARISON_TIMEOUT_S = 1800.0
@@ -334,6 +361,7 @@ def generate_for_candidate(
         "wall_seconds": wall,
         "output_path": result.get("output_path"),
         "event_id": emit_result.get("event_id"),
+        "comfyui_url": result["comfyui_url"],
     }
 
 
@@ -346,3 +374,162 @@ def ping(base_url: str | None = None) -> bool:
             return resp.status_code == 200
     except httpx.HTTPError:
         return False
+
+
+def fetch_system_stats(base_url: str | None = None) -> dict[str, Any]:
+    settings = get_settings()
+    base = (base_url or settings.comfyui_url).rstrip("/")
+    with httpx.Client(timeout=10.0) as client:
+        resp = client.get(f"{base}/system_stats")
+        resp.raise_for_status()
+        data = resp.json()
+        return data if isinstance(data, dict) else {}
+
+
+def fetch_queue_status(base_url: str | None = None) -> dict[str, Any]:
+    settings = get_settings()
+    base = (base_url or settings.comfyui_url).rstrip("/")
+    with httpx.Client(timeout=10.0) as client:
+        resp = client.get(f"{base}/queue")
+        resp.raise_for_status()
+        data = resp.json()
+        return data if isinstance(data, dict) else {}
+
+
+def post_free_memory(base_url: str | None = None) -> dict[str, Any]:
+    settings = get_settings()
+    base = (base_url or settings.comfyui_url).rstrip("/")
+    with httpx.Client(timeout=30.0) as client:
+        resp = client.post(f"{base}/free", json={"unload_models": True, "free_memory": True})
+        resp.raise_for_status()
+        data = resp.json()
+        return data if isinstance(data, dict) else {}
+
+
+_TAIL_TITLE_HINTS = ("tail", "referencevideo", "reference video", "start image", "input video")
+_TAIL_CLASS_TYPES = frozenset(
+    {
+        "LoadImage",
+        "LoadVideo",
+        "VHS_LoadVideo",
+        "VHS_LoadVideoPath",
+        "ImageLoad",
+    }
+)
+
+
+def _inject_tail_media(workflow: dict[str, Any], media_path: str, *, prefer_video: bool) -> dict[str, Any]:
+    """Wire chain tail path into the first matching loader node."""
+    path = str(media_path)
+    chosen_id: str | None = None
+    for nid, node in workflow.items():
+        if not isinstance(node, dict) or nid.startswith("_"):
+            continue
+        meta = node.get("_meta") if isinstance(node.get("_meta"), dict) else {}
+        title = str(meta.get("title") or "").lower()
+        class_type = str(node.get("class_type") or "")
+        if any(h in title for h in _TAIL_TITLE_HINTS) or class_type in _TAIL_CLASS_TYPES:
+            chosen_id = str(nid)
+            break
+    if chosen_id is None:
+        for nid, node in workflow.items():
+            if not isinstance(node, dict):
+                continue
+            if str(node.get("class_type") or "") in _TAIL_CLASS_TYPES:
+                chosen_id = str(nid)
+                break
+    if chosen_id is None:
+        return workflow
+    node = workflow[chosen_id]
+    if not isinstance(node, dict):
+        return workflow
+    inputs = node.get("inputs")
+    if not isinstance(inputs, dict):
+        return workflow
+    if "video" in inputs or prefer_video:
+        if "video" in inputs:
+            inputs["video"] = path
+        elif "file" in inputs:
+            inputs["file"] = path
+        else:
+            inputs["image"] = path
+    else:
+        inputs["image"] = path
+    return workflow
+
+
+def generate_for_candidate_with_workflow(
+    candidate_id: str,
+    workflow: dict[str, Any],
+    prompt: str,
+    *,
+    seed: int | None = None,
+    host_profile: str | None = None,
+    tier: str | None = None,
+    prompt_set_id: str | None = None,
+    prompt_id: str | None = None,
+    comparison_job_id: str | None = None,
+    prompting_variant: str | None = None,
+    comfy_url: str | None = None,
+    timeout_s: float | None = None,
+    poll_s: float | None = None,
+    output_basename: str | None = None,
+    emit_extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    from film_pipeline.prompting import effective_variant_id
+
+    resolved_timeout = resolve_comparison_timeout_s(
+        host_profile=host_profile, override=timeout_s
+    )
+    resolved_poll = resolve_comparison_poll_s(host_profile=host_profile, override=poll_s)
+    workflow_copy = json.loads(json.dumps(workflow))
+    result = execute_workflow(
+        workflow_copy,
+        prompt,
+        seed=seed,
+        comfy_url=comfy_url,
+        timeout_s=resolved_timeout,
+        poll_s=resolved_poll,
+        track_gpu_peak=True,
+        output_basename=output_basename,
+    )
+    wall = float(result["wall_seconds"])
+    variant = effective_variant_id(prompting_variant)
+    extra: dict[str, Any] = {
+        "comfy_prompt_id": result["prompt_id"],
+        "comfyui_url": result["comfyui_url"],
+        "prompt_set_id": prompt_set_id,
+        "prompt_id": prompt_id,
+        "seed": seed,
+        "comparison_job_id": comparison_job_id,
+    }
+    if result.get("output_path"):
+        extra["output_path"] = result["output_path"]
+    if result.get("output_basename"):
+        extra["output_basename"] = result["output_basename"]
+    extra.update(result.get("run_metadata") or {})
+    if emit_extra:
+        extra.update(emit_extra)
+
+    vram_peak = result.get("vram_peak_mb")
+    emit_result = emit_model_comparison(
+        candidate_id=candidate_id,
+        host_profile=host_profile,
+        tier=tier,
+        gpu_seconds=wall,
+        wall_seconds=wall,
+        vram_peak_mb=vram_peak,
+        outcome="ok",
+        extra=extra,
+        scene_id=prompt_id,
+        condition="comparison",
+        prompting_variant=variant,
+    )
+    return {
+        "prompt_id": result["prompt_id"],
+        "history": result["history"],
+        "wall_seconds": wall,
+        "output_path": result.get("output_path"),
+        "event_id": emit_result.get("event_id"),
+        "comfyui_url": result["comfyui_url"],
+    }

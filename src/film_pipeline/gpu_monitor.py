@@ -2,7 +2,47 @@ from __future__ import annotations
 
 import subprocess
 import threading
+from pathlib import Path
 from typing import Optional
+
+
+def query_mem_available_gb() -> Optional[float]:
+    """Linux MemAvailable from /proc/meminfo (Spark unified memory fallback)."""
+    try:
+        text = Path("/proc/meminfo").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        if line.startswith("MemAvailable:"):
+            parts = line.split()
+            if len(parts) >= 2:
+                kb = float(parts[1])
+                return kb / (1024 * 1024)
+    return None
+
+
+def query_gpu_memory_total_mb(gpu_index: int = 0) -> Optional[float]:
+    try:
+        result = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=memory.total",
+                "--format=csv,noheader,nounits",
+                f"--id={gpu_index}",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if result.returncode != 0:
+            return None
+        line = (result.stdout or "").strip().splitlines()
+        if not line:
+            return None
+        return float(line[0].strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
 
 
 def query_gpu_memory_used_mb(gpu_index: int = 0) -> Optional[float]:

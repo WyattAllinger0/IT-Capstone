@@ -2,6 +2,7 @@
 
 Team 8 capstone: run ComfyUI on GPU hosts, drive batches from **Workbench Compare**, record events, score rubric, export CSV for slides.
 
+- **Non-technical operator steps:** [../operator/user-guide.md](../operator/user-guide.md)
 - **Dev quick start:** [workbench-local.md](./workbench-local.md)
 - **5070 checklist (legacy short form):** [phase1-5070-operator.md](./phase1-5070-operator.md)
 - **Spark Phase 1 runbook:** [dgx-spark-phase1.md](./dgx-spark-phase1.md) (install, production spec, OneDrive, remote access)
