@@ -21,7 +21,7 @@ def test_run_custom_queue_batch(monkeypatch) -> None:
         calls.append(kwargs)
         return {"wall_seconds": 1.0, "output_path": "/tmp/x.mp4", "event_id": "ev1"}
 
-    monkeypatch.setattr(comparison.comfy_client, "ping", lambda: True)
+    monkeypatch.setattr(comparison, "comfy_preflight_ok", lambda *a, **k: True)
     monkeypatch.setattr(comparison.comfy_client, "generate_for_candidate", lambda *a, **k: fake_generate(**k))
 
     summary = comparison.run_custom_queue_batch(

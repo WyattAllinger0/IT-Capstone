@@ -369,6 +369,41 @@ async function loadComparePromptSets() {
   }
 }
 
+async function loadCompareExecutionHint() {
+  const profile = document.getElementById("compare-profile")?.value;
+  const el = document.getElementById("compare-parallel-hint");
+  if (!profile || !el) return;
+  try {
+    const data = await fetchJson(`/api/comparison/execution?profile=${encodeURIComponent(profile)}`);
+    const ex = data.execution || {};
+    const n = ex.comparison_parallelism || 1;
+    const inst = ex.comfy_instances || [];
+    const labels = inst
+      .map((i) => `${(i.candidates || []).join("/") || "?"} @ ${i.url}`)
+      .join("; ");
+    el.textContent = labels
+      ? `Parallel Compare: up to ${n} concurrent job(s). Pool: ${labels}`
+      : `Parallel Compare: sequential (single COMFYUI_URL).`;
+  } catch (err) {
+    el.textContent = `Parallelism config unavailable: ${err}`;
+  }
+}
+
+async function loadSegmentCandidates() {
+  const profile = document.getElementById("compare-profile")?.value;
+  const sel = document.getElementById("segment-candidate");
+  if (!profile || !sel) return;
+  const data = await fetchJson(`/api/candidates?profile=${encodeURIComponent(profile)}`);
+  sel.innerHTML = "";
+  for (const c of data.candidates || []) {
+    const opt = document.createElement("option");
+    opt.value = c.id;
+    opt.textContent = `${c.label} (~${c.vram_hint_gb} GB)`;
+    if (c.id === "wan22_14b") opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
 async function loadCompareCandidates() {
   const profile = document.getElementById("compare-profile").value;
   const data = await fetchJson(`/api/candidates?profile=${encodeURIComponent(profile)}`);
@@ -376,6 +411,8 @@ async function loadCompareCandidates() {
   box.innerHTML = "";
   if (!(data.candidates || []).length) {
     box.textContent = "No candidates for this profile.";
+    await loadSegmentCandidates();
+    await loadCompareExecutionHint();
     return;
   }
   for (const c of data.candidates) {
@@ -389,6 +426,8 @@ async function loadCompareCandidates() {
     label.appendChild(document.createTextNode(`${c.label} (~${c.vram_hint_gb} GB)`));
     box.appendChild(label);
   }
+  await loadSegmentCandidates();
+  await loadCompareExecutionHint();
 }
 
 let compareRubricDimensions = [];
@@ -510,6 +549,7 @@ async function loadCompareTab() {
     }
     compareProfile.addEventListener("change", () => {
       loadCompareCandidates().catch(console.error);
+      loadCompareExecutionHint().catch(console.error);
     });
   }
   if (mainProfile && mainProfile.value) {
@@ -640,6 +680,52 @@ document.getElementById("btn-comparison-queue-run").addEventListener("click", as
     out.textContent = String(err);
   } finally {
     if (banner) banner.hidden = true;
+  }
+});
+
+document.getElementById("btn-segment-run")?.addEventListener("click", async () => {
+  const out = document.getElementById("segment-run-out");
+  const profile = document.getElementById("compare-profile")?.value;
+  const candidateId = document.getElementById("segment-candidate")?.value;
+  const basePrompt = String(document.getElementById("segment-base-prompt")?.value || "").trim();
+  const extraRaw = String(document.getElementById("segment-extra-prompts")?.value || "");
+  const extraLines = extraRaw
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!basePrompt && !extraLines.length) {
+    out.textContent = "Enter a base prompt or per-segment prompts.";
+    return;
+  }
+  out.textContent = "Starting segment batch…";
+  try {
+    const body = {
+      profile,
+      candidate_id: candidateId,
+      base_prompt: basePrompt || extraLines[0],
+      execution_mode: document.getElementById("segment-execution-mode")?.value || "concurrent",
+      segment_duration_s: Number(document.getElementById("segment-duration-s")?.value || 4),
+      target_duration_s: Number(document.getElementById("segment-target-s")?.value || 60),
+      seed: Number(document.getElementById("segment-base-seed")?.value || 101),
+      stitch: true,
+      async_job: true,
+    };
+    if (extraLines.length) body.segment_prompts = extraLines;
+    const data = await fetchJson("/api/film/segment-run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    let finalPayload = data;
+    if (data.status === "running" && data.job_id) {
+      const job = await pollJobUntilDone(data.job_id, (j) => {
+        out.textContent = `Segment job ${data.job_id}: ${j.status}…`;
+      });
+      finalPayload = { job_id: data.job_id, status: job.status, summary: job.result, error: job.error };
+    }
+    out.textContent = JSON.stringify(finalPayload, null, 2);
+  } catch (err) {
+    out.textContent = String(err);
   }
 });
 

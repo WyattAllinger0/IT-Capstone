@@ -5,6 +5,8 @@ Team 8 capstone: install ComfyUI and weights on the **DGX Spark**, run **product
 **Related docs:** [operations-guide.md](./operations-guide.md) · [model-comparison.md](./model-comparison.md) · [workbench-local.md](./workbench-local.md)  
 **Generation numbers (machine-readable):** [`config/spark-generation-spec.yaml`](../../config/spark-generation-spec.yaml)
 
+**Parallel Compare + segment deploy (commands):** [spark-parallel-deploy.md](./spark-parallel-deploy.md)
+
 ---
 
 ## 0. Scope and assumptions
@@ -195,6 +197,8 @@ mv /tmp/wan-dl/split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp8_scaled
 
 In Comfy UI, load the official **Wan 2.2 14B Text-to-Video** template, confirm one manual clip, then **Save (API Format)** →  
 `~/IT-Capstone/workflows/wan22/t2v_14b_production.json`
+
+**Chain segments (24-frame tail + I2V):** [wan22-chain-workflow-workbook.md](./wan22-chain-workflow-workbook.md)
 
 ### LTX-2.3
 

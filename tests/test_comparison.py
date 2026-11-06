@@ -56,7 +56,7 @@ def test_comparison_run_batch_emits_via_comfy(repo_tmp) -> None:
         "prompt_id": "p-comfy",
         "history": {},
     }
-    with patch("film_pipeline.comparison.comfy_client.ping", return_value=True):
+    with patch("film_pipeline.comparison.comfy_preflight_ok", return_value=True):
         with patch(
             "film_pipeline.comparison.comfy_client.generate_for_candidate",
             return_value=fake_gen,
@@ -80,7 +80,7 @@ def test_comparison_run_batch_emits_via_comfy(repo_tmp) -> None:
 
 
 def test_comparison_run_batch_comfy_unavailable() -> None:
-    with patch("film_pipeline.comparison.comfy_client.ping", return_value=False):
+    with patch("film_pipeline.comparison.comfy_preflight_ok", return_value=False):
         try:
             comparison.run_comparison_batch(profile="5070", candidate_ids=["wan22"])
             assert False, "expected ComfyUnavailableError"
@@ -100,7 +100,7 @@ def test_comparison_run_endpoint_400_invalid_candidate() -> None:
 
 
 def test_comparison_run_batch_continues_after_comfy_http_error() -> None:
-    with patch("film_pipeline.comparison.comfy_client.ping", return_value=True):
+    with patch("film_pipeline.comparison.comfy_preflight_ok", return_value=True):
         with patch(
             "film_pipeline.comparison.comfy_client.generate_for_candidate",
             side_effect=httpx.HTTPError("ComfyUI error"),
@@ -227,7 +227,7 @@ def test_comparison_rubric_by_event_id_not_prompt_id(repo_tmp) -> None:
 
 
 def test_comparison_uses_per_prompt_variant(repo_tmp) -> None:
-    with patch("film_pipeline.comparison.comfy_client.ping", return_value=True):
+    with patch("film_pipeline.comparison.comfy_preflight_ok", return_value=True):
         with patch(
             "film_pipeline.comparison.comfy_client.generate_for_candidate",
             return_value={"wall_seconds": 1.0, "event_id": "x"},

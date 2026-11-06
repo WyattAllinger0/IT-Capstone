@@ -181,6 +181,7 @@
         <legend>Candidates</legend>
         <div id="compare-candidates" class="checkbox-list">Loading…</div>
       </fieldset>
+      <p id="compare-parallel-hint" class="hint">Parallelism: loading…</p>
       <div class="actions">
         <button type="button" id="btn-comparison-run">Run comparison</button>
         <button type="button" id="btn-comparison-refresh">Refresh results</button>
@@ -210,6 +211,49 @@
         <button type="button" id="btn-comparison-queue-run">Run prompt queue</button>
       </div>
       <p id="compare-queue-banner" class="hint" hidden>Queue job running — do not close this tab until complete.</p>
+    </section>
+    <section class="panel">
+      <h2>Long-form segments (Wan / Spark)</h2>
+      <p class="hint">
+        Build a multi-segment clip (e.g. 60s from 4s segments). <strong>Concurrent</strong> runs up to
+        <code>comparison_parallelism</code> Wan workers when configured. <strong>Chain</strong> auto-queues
+        T2V then I2V using the last 24 frames (~1s) of the previous segment.
+      </p>
+      <label>
+        Execution mode
+        <select id="segment-execution-mode">
+          <option value="concurrent">Concurrent (stage all segments)</option>
+          <option value="chain">Chain (T2V → I2V auto-queue)</option>
+        </select>
+      </label>
+      <label>
+        Candidate
+        <select id="segment-candidate"></select>
+      </label>
+      <label>
+        Base prompt
+        <textarea id="segment-base-prompt" rows="3" placeholder="Describe the full shot…"></textarea>
+      </label>
+      <label>
+        Optional: one prompt per segment (overrides base; one line per segment)
+        <textarea id="segment-extra-prompts" rows="4" placeholder="Segment 0 prompt&#10;Segment 1 prompt"></textarea>
+      </label>
+      <label>
+        Segment duration (s)
+        <input id="segment-duration-s" type="number" min="1" step="0.5" value="4" />
+      </label>
+      <label>
+        Target duration (s)
+        <input id="segment-target-s" type="number" min="4" step="1" value="60" />
+      </label>
+      <label>
+        Base seed
+        <input id="segment-base-seed" type="number" value="101" />
+      </label>
+      <div class="actions">
+        <button type="button" id="btn-segment-run">Run segment batch</button>
+      </div>
+      <pre id="segment-run-out"></pre>
     </section>
     <section class="panel">
       <h2>Rubric (what you are scoring)</h2>

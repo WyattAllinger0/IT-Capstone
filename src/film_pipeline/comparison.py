@@ -3,6 +3,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -10,8 +12,22 @@ import httpx
 import yaml
 
 from film_pipeline import comfy_client
+from film_pipeline.comfy_pool import (
+    admission_gate_for_profile,
+    comparison_worker_count,
+    estimate_job_gb,
+    comfy_preflight_ok,
+    resolve_comfy_url,
+    url_lock,
+)
 from film_pipeline.ledger import emit_model_comparison
-from film_pipeline.profiles import candidate_report_tier, candidates_for_profile
+from film_pipeline.profiles import (
+    candidate_report_tier,
+    candidates_for_profile,
+    comfy_instances_for_profile,
+    resolve_admission_config,
+    resolve_comparison_parallelism,
+)
 from film_pipeline.prompting import effective_variant_id
 from film_pipeline.reporting import _combined_rubric_rows, _event_field
 from film_pipeline.settings import repo_root
@@ -186,19 +202,14 @@ def _expand_prompt_runs(
     return expanded
 
 
-def _run_comparison_loop(
+def _build_comparison_plan(
     *,
-    profile: str,
     candidate_ids: list[str],
-    set_id: str,
     prompts: list[dict[str, Any]],
-    comparison_job_id: str | None,
     prompting_variant: str | None,
-    config_dir: Path | None,
-) -> list[dict[str, Any]]:
-    runs: list[dict[str, Any]] = []
+) -> list[tuple[str, dict[str, Any], int | None, str | None, int]]:
+    plan: list[tuple[str, dict[str, Any], int | None, str | None, int]] = []
     run_index = 0
-    plan: list[tuple[str, dict[str, Any], int | None, str | None]] = []
     for candidate_id in candidate_ids:
         for prompt_entry in prompts:
             seeds = prompt_entry.get("seeds")
@@ -210,15 +221,34 @@ def _run_comparison_loop(
                 seed_list = [None]
             variant = _variant_for_prompt(prompt_entry, prompting_variant)
             for seed in seed_list:
-                plan.append((candidate_id, prompt_entry, seed, variant))
+                plan.append((candidate_id, prompt_entry, seed, variant, run_index))
+                run_index += 1
+    return plan
 
-    total = len(plan)
-    for idx, (candidate_id, prompt_entry, seed, variant) in enumerate(plan, start=1):
-        _job_progress(comparison_job_id, idx, total)
-        tier_label = candidate_report_tier(candidate_id, config_dir)
-        basename = comparison_output_basename(candidate_id, set_id, run_index)
-        run_index += 1
-        try:
+
+def _execute_comparison_task(
+    *,
+    profile: str,
+    set_id: str,
+    candidate_id: str,
+    prompt_entry: dict[str, Any],
+    seed: int | None,
+    variant: str | None,
+    basename_index: int,
+    comparison_job_id: str | None,
+    config_dir: Path | None,
+    gate: Any,
+    url_strategy: str,
+) -> dict[str, Any]:
+    tier_label = candidate_report_tier(candidate_id, config_dir)
+    basename = comparison_output_basename(candidate_id, set_id, basename_index)
+    comfy_url = resolve_comfy_url(profile, candidate_id, strategy=url_strategy)  # type: ignore[arg-type]
+    estimate_gb = estimate_job_gb(profile, candidate_id)
+    token: str | None = None
+    if gate is not None:
+        token = gate.acquire(estimate_gb)
+    try:
+        with url_lock(comfy_url):
             result = comfy_client.generate_for_candidate(
                 candidate_id,
                 prompt_entry["text"],
@@ -230,21 +260,71 @@ def _run_comparison_loop(
                 comparison_job_id=comparison_job_id,
                 prompting_variant=variant,
                 output_basename=basename,
+                comfy_url=comfy_url,
             )
-            runs.append(
-                {
-                    "ok": True,
-                    "candidate_id": candidate_id,
-                    "prompt_id": prompt_entry["id"],
-                    "seed": seed,
-                    "iteration": prompt_entry.get("iteration"),
-                    "wall_seconds": result.get("wall_seconds"),
-                    "output_path": result.get("output_path"),
-                    "event_id": result.get("event_id"),
-                    "prompting_variant": variant,
-                }
+    finally:
+        if gate is not None and token is not None:
+            gate.release(token)
+    return {
+        "ok": True,
+        "candidate_id": candidate_id,
+        "prompt_id": prompt_entry["id"],
+        "seed": seed,
+        "iteration": prompt_entry.get("iteration"),
+        "wall_seconds": result.get("wall_seconds"),
+        "output_path": result.get("output_path"),
+        "event_id": result.get("event_id"),
+        "prompting_variant": variant,
+        "comfyui_url": result.get("comfyui_url") or comfy_url,
+    }
+
+
+def _run_comparison_loop(
+    *,
+    profile: str,
+    candidate_ids: list[str],
+    set_id: str,
+    prompts: list[dict[str, Any]],
+    comparison_job_id: str | None,
+    prompting_variant: str | None,
+    config_dir: Path | None,
+    url_strategy: str = "fixed",
+) -> list[dict[str, Any]]:
+    plan = _build_comparison_plan(
+        candidate_ids=candidate_ids,
+        prompts=prompts,
+        prompting_variant=prompting_variant,
+    )
+    total = len(plan)
+    if total == 0:
+        return []
+
+    workers = comparison_worker_count(profile)
+    gate = admission_gate_for_profile(profile)
+    progress_lock = threading.Lock()
+    completed = 0
+
+    def _one(
+        item: tuple[str, dict[str, Any], int | None, str | None, int],
+    ) -> tuple[int, dict[str, Any]]:
+        nonlocal completed
+        candidate_id, prompt_entry, seed, variant, basename_index = item
+        try:
+            run = _execute_comparison_task(
+                profile=profile,
+                set_id=set_id,
+                candidate_id=candidate_id,
+                prompt_entry=prompt_entry,
+                seed=seed,
+                variant=variant,
+                basename_index=basename_index,
+                comparison_job_id=comparison_job_id,
+                config_dir=config_dir,
+                gate=gate,
+                url_strategy=url_strategy,
             )
         except (FileNotFoundError, TimeoutError, httpx.HTTPError, json.JSONDecodeError) as exc:
+            tier_label = candidate_report_tier(candidate_id, config_dir)
             emit_model_comparison(
                 candidate_id=candidate_id,
                 host_profile=profile,
@@ -261,18 +341,47 @@ def _run_comparison_loop(
                 condition="comparison",
                 prompting_variant=variant,
             )
-            runs.append(
-                {
-                    "ok": False,
-                    "candidate_id": candidate_id,
-                    "prompt_id": prompt_entry["id"],
-                    "seed": seed,
-                    "iteration": prompt_entry.get("iteration"),
-                    "error": str(exc),
-                    "prompting_variant": variant,
-                }
-            )
-    return runs
+            run = {
+                "ok": False,
+                "candidate_id": candidate_id,
+                "prompt_id": prompt_entry["id"],
+                "seed": seed,
+                "iteration": prompt_entry.get("iteration"),
+                "error": str(exc),
+                "prompting_variant": variant,
+            }
+        with progress_lock:
+            completed += 1
+            _job_progress(comparison_job_id, completed, total)
+        return basename_index, run
+
+    indexed: list[tuple[int, dict[str, Any]]] = []
+    if workers <= 1:
+        for item in plan:
+            indexed.append(_one(item))
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(_one, item) for item in plan]
+            for fut in as_completed(futures):
+                indexed.append(fut.result())
+
+    indexed.sort(key=lambda pair: pair[0])
+    return [run for _, run in indexed]
+
+
+def comparison_execution_meta(profile: str) -> dict[str, Any]:
+    return {
+        "comparison_parallelism": resolve_comparison_parallelism(profile),
+        "comfy_instances": [
+            {"url": i.url, "candidates": list(i.candidates)}
+            for i in comfy_instances_for_profile(profile)
+        ],
+        "admission": (
+            resolve_admission_config(profile).__dict__
+            if resolve_admission_config(profile)
+            else None
+        ),
+    }
 
 
 def run_comparison_batch(
@@ -287,7 +396,7 @@ def run_comparison_batch(
     if not candidate_ids:
         raise ValueError("candidate_ids must not be empty")
     _validate_candidates(profile, candidate_ids)
-    if not comfy_client.ping():
+    if not comfy_preflight_ok(profile, candidate_ids):
         raise ComfyUnavailableError("ComfyUI is not reachable; set COMFYUI_URL and start ComfyUI")
 
     set_id, prompts = _resolve_prompt_set(prompt_set_id, config_dir)
@@ -306,6 +415,7 @@ def run_comparison_batch(
         "profile": profile,
         "prompt_set_id": set_id,
         "comparison_job_id": comparison_job_id,
+        "execution": comparison_execution_meta(profile),
         "runs": runs,
         "totals": {"attempted": len(runs), "ok": ok_count, "failed": len(runs) - ok_count},
     }
@@ -328,7 +438,7 @@ def run_custom_queue_batch(
     if not cleaned:
         raise ValueError("At least one prompt line is required")
     _validate_candidates(profile, candidate_ids)
-    if not comfy_client.ping():
+    if not comfy_preflight_ok(profile, candidate_ids):
         raise ComfyUnavailableError("ComfyUI is not reachable; set COMFYUI_URL and start ComfyUI")
 
     base_prompts: list[dict[str, Any]] = []
@@ -352,6 +462,7 @@ def run_custom_queue_batch(
         "iterations": iterations,
         "base_seed": base_seed,
         "prompt_count": len(cleaned),
+        "execution": comparison_execution_meta(profile),
         "runs": runs,
         "totals": {"attempted": len(runs), "ok": ok_count, "failed": len(runs) - ok_count},
     }

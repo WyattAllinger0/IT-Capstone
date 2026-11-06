@@ -13,9 +13,10 @@ from pydantic import BaseModel, Field
 
 from film_pipeline import comfy_client, comparison, jobs, ollama_client, prompting, reporting
 from film_pipeline.agent import FilmController, OllamaUnavailableError
-from film_pipeline.comparison import ComfyUnavailableError
+from film_pipeline.comparison import ComfyUnavailableError, comparison_execution_meta
 from film_pipeline.ledger import emit, emit_human_effort
 from film_pipeline.profiles import candidates_for_profile, load_profiles, tiers_for_profile
+from film_pipeline import segment_run
 from film_pipeline.prompting import variant_ids
 from film_pipeline.settings import get_settings
 
@@ -149,6 +150,80 @@ class ComparisonQueueRunRequest(BaseModel):
     base_seed: int = Field(default=101)
     prompting_variant: Optional[str] = None
     async_job: bool = True
+
+
+class SegmentRunRequest(BaseModel):
+    profile: str
+    candidate_id: str
+    base_prompt: str = Field(min_length=1)
+    execution_mode: str = Field(default="concurrent")
+    segment_duration_s: float = Field(default=4.0, gt=0)
+    target_duration_s: float = Field(default=60.0, gt=0)
+    segment_prompts: Optional[list[str]] = None
+    project_id: Optional[str] = None
+    seed: Optional[int] = 101
+    stitch: bool = True
+    async_job: bool = True
+
+
+@app.get("/api/comparison/execution")
+def api_comparison_execution(profile: str) -> dict[str, Any]:
+    return {"profile": profile, "execution": comparison_execution_meta(profile)}
+
+
+@app.get("/api/comfy/pool-health")
+def api_comfy_pool_health(profile: str) -> dict[str, Any]:
+    return {
+        "profile": profile,
+        "instances": segment_run.comfy_pool_health(profile),
+        "execution": comparison_execution_meta(profile),
+    }
+
+
+@app.post("/api/film/segment-run")
+def api_film_segment_run(body: SegmentRunRequest) -> dict[str, Any]:
+    if body.execution_mode not in ("chain", "concurrent"):
+        raise HTTPException(status_code=400, detail="execution_mode must be chain or concurrent")
+    job_id = jobs.create_job(
+        kind="segment_run",
+        meta={
+            "profile": body.profile,
+            "candidate_id": body.candidate_id,
+            "execution_mode": body.execution_mode,
+        },
+    )
+
+    def _execute() -> dict[str, Any]:
+        return segment_run.run_segment_batch(
+            profile=body.profile,
+            candidate_id=body.candidate_id,
+            execution_mode=body.execution_mode,  # type: ignore[arg-type]
+            base_prompt=body.base_prompt,
+            segment_duration_s=body.segment_duration_s,
+            target_duration_s=body.target_duration_s,
+            segment_prompts=body.segment_prompts,
+            project_id=body.project_id,
+            comparison_job_id=job_id,
+            seed=body.seed,
+            stitch=body.stitch,
+        )
+
+    try:
+        if body.async_job:
+            jobs.run_in_background(job_id, _execute)
+            return {"job_id": job_id, "status": "running"}
+        summary = _execute()
+        jobs.update_job(job_id, status="completed", result=summary)
+        return {"job_id": job_id, "status": "completed", "summary": summary}
+    except ComfyUnavailableError as exc:
+        jobs.update_job(job_id, status="failed", error=str(exc))
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        jobs.update_job(job_id, status="failed", error=str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        jobs.update_job(job_id, status="failed", error=str(exc))
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @app.post("/api/comparison/run")
@@ -830,6 +905,16 @@ def api_health() -> dict[str, Any]:
     except httpx.HTTPError:
         events_ok = False
     comfy_ok = comfy_client.ping()
+    pool_health: list[dict[str, Any]] = []
+    exec_meta: dict[str, Any] | None = None
+    profile = settings.film_stack_profile
+    try:
+        pool_health = segment_run.comfy_pool_health(profile)
+        exec_meta = comparison_execution_meta(profile)
+        if pool_health:
+            comfy_ok = any(row.get("reachable") for row in pool_health)
+    except OSError:
+        pass
     lm_ok = ollama_client.ping()
     from film_pipeline import frames as frames_mod
 
@@ -837,6 +922,8 @@ def api_health() -> dict[str, Any]:
         "workbench": "ok",
         "events_store": events_ok,
         "comfyui": comfy_ok,
+        "comfy_pool": pool_health,
+        "comparison_execution": exec_meta,
         "lm": lm_ok,
         "ffmpeg": frames_mod.ffmpeg_available(),
         "profile": settings.film_stack_profile,
