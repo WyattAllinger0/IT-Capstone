@@ -125,7 +125,7 @@ EVENTS_API_KEY=<long-random-shared-secret>
 
 Use the **same** `EVENTS_API_KEY` on every machine that posts to this Events store.
 
-With `FILM_STACK_PROFILE=spark`, Compare batches use [`config/profiles/spark.yaml`](../../config/profiles/spark.yaml): **6h** max wait (`comfy_comparison_timeout_s: 21600`) and **5 min** history polling (`comfy_comparison_poll_s: 300`). Poll interval only affects how often Workbench checks Comfy—not generation speed. Override via `COMFY_COMPARISON_TIMEOUT_S` / `COMFY_COMPARISON_POLL_S` in `.env` if needed; **restart Workbench** after `.env` changes.
+With `FILM_STACK_PROFILE=spark`, Compare batches use [`config/profiles/spark.yaml`](../../config/profiles/spark.yaml): **6h** max wait (`comfy_comparison_timeout_s: 21600`) and **5 s** history polling (`comfy_comparison_poll_s: 5`). Poll interval only affects how often Workbench checks Comfy—not generation speed; a single history GET every few seconds is negligible next to a multi-hour render, and it means a failed job is recorded within seconds instead of minutes. Override via `COMFY_COMPARISON_TIMEOUT_S` / `COMFY_COMPARISON_POLL_S` in `.env` if needed; **restart Workbench** after `.env` changes.
 
 ---
 

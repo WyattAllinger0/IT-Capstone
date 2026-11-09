@@ -9,6 +9,24 @@ node_type: working_memory
 Install completed: 2026-10-14T20:02:14.229210+00:00
 
 ## Entries
+
+### 2026-11-09 — Chain resume + Merge tab
+
+- `segment_run.py`: `start_segment_index` / `end_segment_index`, manifest merge, preserve tail segments, archive on overwrite, `continuity_warnings`; `segment_manifest.py`, `video_merge.py`
+- Workbench: Chain project picker, shot start/through, status grid; **Merge** tab + `GET /api/film/segment-projects`, `POST /api/film/merge`
+- Verify: `pytest tests/ -q` (111 passed), `compileall`, `sync-events.sh`
+
+### 2026-11-08 — Segment failure honesty, history on OneDrive, Chain tab
+
+- `segment_run.py`: a segment is `ok` only when Comfy history has no error and the MP4 exists; errored or file-less segments write `comfy_status` / `comfy_error` to the manifest and `segments/NNN/comfy_history.json`; HTTP 400 bodies kept; stitch refused unless every segment succeeded and every file is on disk (`stitch_error`)
+- `comfy_client.py`: `history_failure()`; `generate_for_candidate_with_workflow` ledger outcome is `error` on Comfy failure. Not yet changed: the single-clip generator and the older comparison helper still log `ok` on Comfy errors
+- Poll interval default and `spark.yaml` → 5 s; Health is a collapsible `<details>` with a summary line; Long-form segments moved from Compare to a new **Chain** tab (own host-profile select); docs updated (workbook, spark-parallel-deploy, plan-wan22-fmlf-chain, user-guide, operations-guide, process-flows)
+- Tests: `tests/test_segment_failure.py` (8 new) → 106 passed
+
+### 2026-11-06 — Workbench: apt lock + FMLF wiring detail
+
+- `wan22-chain-workflow-workbook.md`: PackageKit apt-lock note; Part 2c — Load Video vs VHS, FMLF install, concrete tail→24 frames→WanMultiFrameRefToVideo pattern; VHS `cv2` / OpenCV install step; Part 2c §D manual graph table (topology from `Wan22FMLF-1109update.json`)
+
 ### 2026-11-06 — Wan FMLF chain (repo)
 
 - `config/profiles/spark.yaml` → `chain_i2v_workflow: workflows/wan22/i2v_14b_fmlf_chain.json`; manifest includes `chain_i2v_workflow` + `chain_conditioning` (`fmlf_24f_video` / `tail_24f` / `single_frame_fallback`)

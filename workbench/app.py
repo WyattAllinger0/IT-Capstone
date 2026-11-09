@@ -17,6 +17,14 @@ from film_pipeline.comparison import ComfyUnavailableError, comparison_execution
 from film_pipeline.ledger import emit, emit_human_effort
 from film_pipeline.profiles import candidates_for_profile, load_profiles, tiers_for_profile
 from film_pipeline import segment_run
+from film_pipeline.segment_manifest import (
+    SegmentResumeError,
+    list_segment_projects,
+    load_manifest,
+    manifest_segment_summary,
+)
+from film_pipeline.video_merge import MergePathError, merge_clips
+from film_pipeline.segment_manifest import projects_root
 from film_pipeline.prompting import variant_ids
 from film_pipeline.settings import get_settings
 
@@ -164,6 +172,15 @@ class SegmentRunRequest(BaseModel):
     seed: Optional[int] = 101
     stitch: bool = True
     async_job: bool = True
+    start_segment_index: int = Field(default=0, ge=0)
+    end_segment_index: Optional[int] = Field(default=None, ge=0)
+    preserve_after_end: bool = True
+    display_name: Optional[str] = None
+
+
+class FilmMergeRequest(BaseModel):
+    clips: list[str] = Field(min_length=2)
+    output_name: Optional[str] = None
 
 
 @app.get("/api/comparison/execution")
@@ -193,6 +210,18 @@ def api_film_segment_run(body: SegmentRunRequest) -> dict[str, Any]:
         },
     )
 
+    import math
+
+    seg_count = max(1, int(math.ceil(body.target_duration_s / body.segment_duration_s)))
+    end_idx = body.end_segment_index if body.end_segment_index is not None else seg_count - 1
+    if body.execution_mode != "chain" and (
+        body.start_segment_index > 0 or end_idx < seg_count - 1
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="selective segment resume requires execution_mode chain",
+        )
+
     def _execute() -> dict[str, Any]:
         return segment_run.run_segment_batch(
             profile=body.profile,
@@ -206,6 +235,10 @@ def api_film_segment_run(body: SegmentRunRequest) -> dict[str, Any]:
             comparison_job_id=job_id,
             seed=body.seed,
             stitch=body.stitch,
+            start_segment_index=body.start_segment_index,
+            end_segment_index=body.end_segment_index,
+            preserve_after_end=body.preserve_after_end,
+            display_name=body.display_name,
         )
 
     try:
@@ -218,12 +251,51 @@ def api_film_segment_run(body: SegmentRunRequest) -> dict[str, Any]:
     except ComfyUnavailableError as exc:
         jobs.update_job(job_id, status="failed", error=str(exc))
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    except ValueError as exc:
+    except (ValueError, SegmentResumeError) as exc:
         jobs.update_job(job_id, status="failed", error=str(exc))
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         jobs.update_job(job_id, status="failed", error=str(exc))
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/film/segment-projects")
+def api_film_segment_projects_list() -> dict[str, Any]:
+    return {"projects": list_segment_projects()}
+
+
+@app.get("/api/film/segment-projects/{project_id}")
+def api_film_segment_project_get(project_id: str) -> dict[str, Any]:
+    try:
+        manifest = load_manifest(project_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {
+        "manifest": manifest,
+        "summary": manifest_segment_summary(manifest),
+    }
+
+
+@app.post("/api/film/merge")
+def api_film_merge(body: FilmMergeRequest) -> dict[str, Any]:
+    from film_pipeline.frames import ffmpeg_available
+
+    if not ffmpeg_available():
+        raise HTTPException(status_code=503, detail="ffmpeg is not available on PATH")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    name = (body.output_name or f"merged_{stamp}.mp4").strip()
+    if not name.endswith(".mp4"):
+        name += ".mp4"
+    if "/" in name or "\\" in name or name.startswith("."):
+        raise HTTPException(status_code=400, detail="invalid output_name")
+    out_dir = projects_root() / "merges"
+    out_path = out_dir / name
+    try:
+        return merge_clips(body.clips, out_path)
+    except MergePathError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (ValueError, RuntimeError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/comparison/run")

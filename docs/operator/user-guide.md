@@ -18,7 +18,7 @@ Start these **in order**. Leave each window open while you work.
 | 2 | Open **PowerShell**, go to the project folder, activate the Python environment: `cd C:\Users\walli\IT-Capstone` then `.\.venv\Scripts\Activate.ps1`. Set `$env:PYTHONPATH="src"` and `$env:REPO_ROOT="."`. |
 | 3 | In that window, start the **Events** service: `uvicorn film_pipeline.events_server:app --host 127.0.0.1 --port 8788` |
 | 4 | Open a **second** PowerShell window (same folder, venv, `PYTHONPATH`, `REPO_ROOT`). Start the **Workbench**: `uvicorn workbench.app:app --host 127.0.0.1 --port 8787` |
-| 5 | Open **http://127.0.0.1:8787** in your browser. At the top, **Health** should show ComfyUI and the events store as reachable. |
+| 5 | Open **http://127.0.0.1:8787** in your browser. At the top, **Health** should show ComfyUI and the events store as reachable. The header line summarizes it; click it to collapse or expand the details. |
 
 ### On the DGX Spark (Ubuntu)
 
@@ -150,7 +150,8 @@ Open **http://127.0.0.1:8787** (or your tunneled URL). Use the tabs at the top.
 
 ### Before any batch run
 
-- Confirm **Health** shows Comfy and events as OK.
+- Confirm **Health** shows Comfy and events as OK (the summary line at the top of the page; click to expand details).
+- Long multi-segment clips are made on the **Chain** tab, not Compare. See [operations-guide.md](../runbooks/operations-guide.md#long-form-segments-chain-tab).
 - Pick the **host profile** that matches the machine: **5070** on the PC, **spark** on the DGX.
 - Comfy must stay running; **leave the Workbench tab open** until a batch finishes.
 
