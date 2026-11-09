@@ -12,6 +12,14 @@ def test_query_gpu_memory_parses_mib() -> None:
         assert query_gpu_memory_used_mb() == 11234.0
 
 
+def test_query_gpu_memory_falls_back_to_compute_apps_on_na() -> None:
+    """DGX Spark: memory.used is [N/A]; sum per-process used_memory instead."""
+    na = type("R", (), {"returncode": 0, "stdout": "[N/A]\n"})()
+    apps = type("R", (), {"returncode": 0, "stdout": "34369\n"})()
+    with patch("subprocess.run", side_effect=[na, apps]):
+        assert query_gpu_memory_used_mb() == 34369.0
+
+
 def test_peak_tracker_records_max() -> None:
     import time
 

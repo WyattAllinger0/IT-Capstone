@@ -45,8 +45,46 @@ def query_gpu_memory_total_mb(gpu_index: int = 0) -> Optional[float]:
         return None
 
 
+def _sum_compute_apps_used_mb() -> Optional[float]:
+    """Sum per-process GPU memory (MiB) across compute apps.
+
+    Used on unified-memory GPUs (DGX Spark / GB10) where memory.used is [N/A].
+    Returns None if nvidia-smi is unavailable or fails.
+    """
+    try:
+        result = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-compute-apps=used_memory",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    total = 0.0
+    for raw in (result.stdout or "").splitlines():
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            total += float(raw)
+        except ValueError:
+            continue  # e.g. [N/A] for a process
+    return total
+
+
 def query_gpu_memory_used_mb(gpu_index: int = 0) -> Optional[float]:
-    """Return current GPU memory used in MiB, or None if nvidia-smi is unavailable."""
+    """Return current GPU memory used in MiB, or None if nvidia-smi is unavailable.
+
+    Prefers memory.used. On DGX Spark (unified memory) that field is [N/A], so fall
+    back to summing per-process used_memory from --query-compute-apps.
+    """
     try:
         result = subprocess.run(
             [
@@ -60,14 +98,17 @@ def query_gpu_memory_used_mb(gpu_index: int = 0) -> Optional[float]:
             timeout=10,
             check=False,
         )
-        if result.returncode != 0:
-            return None
-        line = (result.stdout or "").strip().splitlines()
-        if not line:
-            return None
-        return float(line[0].strip())
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError):
         return None
+    if result.returncode != 0:
+        return None
+    line = (result.stdout or "").strip().splitlines()
+    if line:
+        try:
+            return float(line[0].strip())
+        except ValueError:
+            pass  # [N/A] on unified memory; use per-process sum below
+    return _sum_compute_apps_used_mb()
 
 
 class GpuMemoryPeakTracker:
