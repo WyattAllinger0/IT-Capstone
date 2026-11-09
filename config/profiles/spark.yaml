@@ -4,7 +4,7 @@ comfyui_url_env: COMFYUI_URL
 allowed_tiers: [smoke, preview, standard, high, production, production_i2v]
 default_tier: production
 comfy_comparison_timeout_s: 21600
-comfy_comparison_poll_s: 300
+comfy_comparison_poll_s: 5
 
 # Parallel Compare + segment pool (override via FILM_* env — see .env.example)
 comparison_parallelism: 3

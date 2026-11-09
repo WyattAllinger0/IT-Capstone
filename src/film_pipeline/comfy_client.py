@@ -129,6 +129,37 @@ def best_effort_output_path(history: dict[str, Any]) -> str | None:
     return None
 
 
+def history_failure(history: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Return the failing node details when Comfy history reports an error, else None.
+
+    Comfy writes history entries for failed prompts too; the failure lives in
+    ``status.status_str`` and an ``execution_error`` message inside ``status.messages``.
+    """
+    if not isinstance(history, dict):
+        return None
+    status = history.get("status")
+    if not isinstance(status, dict):
+        return None
+    failure: dict[str, Any] | None = None
+    for msg in status.get("messages") or []:
+        if (
+            isinstance(msg, list)
+            and len(msg) >= 2
+            and msg[0] == "execution_error"
+            and isinstance(msg[1], dict)
+        ):
+            data = msg[1]
+            failure = {
+                "node_id": data.get("node_id"),
+                "node_type": data.get("node_type"),
+                "exception_type": data.get("exception_type"),
+                "exception_message": data.get("exception_message"),
+            }
+    if status.get("status_str") == "error" or failure is not None:
+        return failure or {"status_str": status.get("status_str")}
+    return None
+
+
 def load_workflow(tier: str) -> dict[str, Any]:
     path = workflow_path_for_tier(tier)
     return load_workflow_path(path)
@@ -495,6 +526,7 @@ def generate_for_candidate_with_workflow(
     )
     wall = float(result["wall_seconds"])
     variant = effective_variant_id(prompting_variant)
+    failure = history_failure(result.get("history"))
     extra: dict[str, Any] = {
         "comfy_prompt_id": result["prompt_id"],
         "comfyui_url": result["comfyui_url"],
@@ -508,6 +540,9 @@ def generate_for_candidate_with_workflow(
     if result.get("output_basename"):
         extra["output_basename"] = result["output_basename"]
     extra.update(result.get("run_metadata") or {})
+    extra["comfy_status"] = "error" if failure is not None else "success"
+    if failure is not None:
+        extra["comfy_error"] = failure
     if emit_extra:
         extra.update(emit_extra)
 
@@ -519,7 +554,7 @@ def generate_for_candidate_with_workflow(
         gpu_seconds=wall,
         wall_seconds=wall,
         vram_peak_mb=vram_peak,
-        outcome="ok",
+        outcome="error" if failure is not None else "ok",
         extra=extra,
         scene_id=prompt_id,
         condition="comparison",
@@ -532,4 +567,6 @@ def generate_for_candidate_with_workflow(
         "output_path": result.get("output_path"),
         "event_id": emit_result.get("event_id"),
         "comfyui_url": result["comfyui_url"],
+        "comfy_status": "error" if failure is not None else "success",
+        "comfy_error": failure,
     }

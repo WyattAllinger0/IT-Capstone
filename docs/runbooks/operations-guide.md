@@ -62,6 +62,18 @@ Open http://127.0.0.1:8787 — health should show Comfy + events store reachable
 
 Compare output filenames (automatic): `{candidate}_{prompt_set}_{index}` under Comfy `output/video/` (e.g. `wan22_midterm_0`).
 
+### Long-form segments (Chain tab)
+
+The **Chain** tab (top nav, after Compare) builds multi-segment clips (for example 60 s from 4 s segments).
+
+- **Host profile** is chosen on the Chain tab itself. It is independent of the Compare tab.
+- **Execution mode**: **Chain** runs segment 0 as T2V and each later segment as I2V from the prior segment's last 24 frames. **Concurrent** stages all segments at once.
+- A segment is recorded as **ok** only when Comfy finished and its MP4 is on disk. Failed segments show in the manifest with `comfy_status` and `comfy_error`; the full Comfy history is in `segments/NNN/comfy_history.json` under the project folder.
+- **`master.mp4` is built only when every segment succeeded.** If any segment fails, the manifest's `stitch_error` says why.
+- **Resume:** pick an existing **project**, set **Start shot** / **Through shot** (1-based), mode **Chain**. Indices before start are kept; only `start…through` regenerate. Later shots stay preserved when through &lt; last shot (creative editing). API: `start_segment_index`, `end_segment_index`, `project_id`.
+- **Merge tab:** concat any ordered list of MP4 paths on the host (`POST /api/film/merge`); output under `data/film-projects/merges/`. Use when splicing takes manually after a partial regen.
+- Project files live under `data/film-projects/<project_id>/`, which syncs to OneDrive on the Spark.
+
 ### Prompt queue (Compare tab)
 
 Long unattended batches on Spark (or any GPU host):

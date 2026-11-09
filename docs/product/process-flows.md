@@ -51,4 +51,4 @@ flow_stale_after_days: 21
 - Single sub-run workflow/HTTP failure → batch continues; failed sub-run still emits `model_comparison` with `outcome: failed`.
 - Events API unreachable when loading results → 502 on `/api/comparison/results`.
 
-**Code anchors:** `workbench/static/index.html` (`#panel-compare`), `workbench/app.py` (`api_comparison_*`), `src/film_pipeline/comparison.py`, `src/film_pipeline/ledger.py` (`emit_model_comparison`), `src/film_pipeline/comfy_client.py`, `src/film_pipeline/jobs.py`.
+**Code anchors:** `workbench/static/index.html` (`#panel-compare`, `#panel-chain` for long-form segments), `workbench/app.py` (`api_comparison_*`), `src/film_pipeline/comparison.py`, `src/film_pipeline/ledger.py` (`emit_model_comparison`), `src/film_pipeline/comfy_client.py`, `src/film_pipeline/jobs.py`.

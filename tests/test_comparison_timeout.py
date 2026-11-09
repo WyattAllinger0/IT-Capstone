@@ -13,12 +13,12 @@ def _clear_comparison_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_spark_profile_comparison_timeout_and_poll() -> None:
     assert resolve_comparison_timeout_s(host_profile="spark") == 21600.0
-    assert resolve_comparison_poll_s(host_profile="spark") == 300.0
+    assert resolve_comparison_poll_s(host_profile="spark") == 5.0
 
 
 def test_5070_profile_uses_settings_defaults() -> None:
     assert resolve_comparison_timeout_s(host_profile="5070") == 1800.0
-    assert resolve_comparison_poll_s(host_profile="5070") == 300.0
+    assert resolve_comparison_poll_s(host_profile="5070") == 5.0
 
 
 def test_env_overrides_spark_profile(monkeypatch: pytest.MonkeyPatch) -> None:

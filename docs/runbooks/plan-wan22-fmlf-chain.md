@@ -9,7 +9,7 @@
 
 Use **ComfyUI-Wan22FMLF** (`WanMultiFrameRefToVideo`) in the **chain I2V** path so each segment after the first conditions on **~1 s of prior context** (24 frames) as **structured references**, not only a single last frame—while keeping **Workbench** behavior: queue N prompts in **Chain** mode; **one** `tail_24f.mp4` inject per segment; no manual uploads between segments.
 
-**User flow (unchanged):** Compare → Long-form segments → **Chain** → N prompt lines → Run segment batch. Seg 0 = T2V; seg 1+ = I2V graph below + injected tail path.
+**User flow:** **Chain** tab (top nav) → mode **Chain** → N prompt lines → Run segment batch. Seg 0 = T2V; seg 1+ = I2V graph below + injected tail path.
 
 ---
 
@@ -123,7 +123,7 @@ Document node titles and `ref_positions` rationale in workbook **Part 2c** (see 
 
 ## Phase 5 — Out of scope (follow-ups)
 
-- Continue / append from existing `project_id`
+- ~~Continue / append from existing `project_id`~~ (shipped: Chain tab resume + `start_segment_index` / `end_segment_index`)
 - Comfy `/upload/image` batch (fallback if absolute paths fail)
 - Crossfade at stitch
 - FMLF + **concurrent** segment mode (chain only for continuity)

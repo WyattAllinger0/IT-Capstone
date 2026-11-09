@@ -143,6 +143,12 @@ td {
   display: none;
 }
 
+#health-panel > summary {
+  cursor: pointer;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
 .hint {
   color: #9aa3b2;
   font-size: 0.9rem;

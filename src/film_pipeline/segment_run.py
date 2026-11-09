@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import json
 import math
-import subprocess
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -39,14 +39,24 @@ from film_pipeline.segment_tail import (
     extract_last_frame_png,
     extract_tail_clip,
 )
+from film_pipeline.segment_manifest import (
+    archive_segment_outputs,
+    continuity_warnings,
+    seed_segment_results,
+    validate_project_id_slug,
+    validate_resume_params,
+)
 from film_pipeline.settings import repo_root
+from film_pipeline.video_merge import concat_videos
 
 ExecutionMode = Literal["chain", "concurrent"]
 SEGMENT_PROMPT_SET_ID = "segment_run"
 
 
 def _projects_root() -> Path:
-    return repo_root() / "data" / "film-projects"
+    from film_pipeline.segment_manifest import projects_root
+
+    return projects_root()
 
 
 def _segment_count(target_duration_s: float, segment_duration_s: float) -> int:
@@ -80,6 +90,50 @@ def _write_manifest(path: Path, data: dict[str, Any]) -> None:
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
+class ComfySegmentError(RuntimeError):
+    """A segment Comfy ran (or refused) but that did not produce a usable video."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        comfy_prompt_id: str | None = None,
+        comfy_status: str | None = None,
+        comfy_error: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.comfy_prompt_id = comfy_prompt_id
+        self.comfy_status = comfy_status
+        self.comfy_error = comfy_error
+
+
+def _write_comfy_history(path: Path, comfy_prompt_id: str | None, history: dict[str, Any]) -> None:
+    """Save the slice of Comfy's history entry worth reading later (no graph, no binaries)."""
+    outputs: dict[str, Any] = {}
+    for node_id, node_out in (history.get("outputs") or {}).items():
+        if not isinstance(node_out, dict):
+            continue
+        slim: dict[str, Any] = {}
+        for kind in ("gifs", "videos", "images"):
+            items = node_out.get(kind)
+            if isinstance(items, list):
+                slim[kind] = [
+                    {k: item.get(k) for k in ("filename", "subfolder", "type") if k in item}
+                    for item in items
+                    if isinstance(item, dict)
+                ]
+        if slim:
+            outputs[str(node_id)] = slim
+    payload = {
+        "comfy_prompt_id": comfy_prompt_id,
+        "captured_at": datetime.now(timezone.utc).isoformat(),
+        "status": history.get("status"),
+        "outputs": outputs,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+
+
 def _resolve_output_mp4(history_output: str | None, basename: str) -> Path | None:
     if not history_output:
         return None
@@ -88,34 +142,7 @@ def _resolve_output_mp4(history_output: str | None, basename: str) -> Path | Non
 
 
 def stitch_segments(segment_paths: list[Path], master_path: Path) -> None:
-    if not segment_paths:
-        raise ValueError("No segments to stitch")
-    master_path.parent.mkdir(parents=True, exist_ok=True)
-    list_file = master_path.parent / "concat_list.txt"
-    lines = [f"file '{p.resolve()}'" for p in segment_paths if p.is_file()]
-    if not lines:
-        raise FileNotFoundError("No segment files on disk for stitch")
-    list_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    result = subprocess.run(
-        [
-            "ffmpeg",
-            "-y",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            str(list_file),
-            "-c",
-            "copy",
-            str(master_path),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"ffmpeg concat failed: {result.stderr or result.stdout}")
+    concat_videos(segment_paths, master_path)
 
 
 def run_segment_batch(
@@ -131,6 +158,10 @@ def run_segment_batch(
     comparison_job_id: str | None = None,
     seed: int | None = 101,
     stitch: bool = True,
+    start_segment_index: int = 0,
+    end_segment_index: int | None = None,
+    preserve_after_end: bool = True,
+    display_name: str | None = None,
 ) -> dict[str, Any]:
     if not comfy_client.ping(
         resolve_comfy_url(profile, candidate_id, strategy="least_busy")
@@ -139,12 +170,35 @@ def run_segment_batch(
 
         raise ComfyUnavailableError("ComfyUI is not reachable for segment run")
 
-    pid = project_id or str(uuid.uuid4())
+    count = _segment_count(target_duration_s, segment_duration_s)
+    end_idx = count - 1 if end_segment_index is None else end_segment_index
+
+    if project_id:
+        validate_project_id_slug(project_id)
+        pid = project_id
+    else:
+        pid = str(uuid.uuid4())
+
     project_dir = _projects_root() / pid
+    manifest_file = project_dir / "manifest.json"
+    existing_manifest: dict[str, Any] | None = None
+    if manifest_file.is_file():
+        existing_manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+
+    validate_resume_params(
+        execution_mode=execution_mode,
+        start_segment_index=start_segment_index,
+        end_segment_index=end_idx,
+        segment_count=count,
+        preserve_after_end=preserve_after_end,
+        existing_manifest=existing_manifest,
+        profile=profile,
+        candidate_id=candidate_id,
+    )
+
     segments_dir = project_dir / "segments"
     segments_dir.mkdir(parents=True, exist_ok=True)
 
-    count = _segment_count(target_duration_s, segment_duration_s)
     prompts = build_segment_prompts(
         base_prompt,
         segment_count=count,
@@ -160,25 +214,52 @@ def run_segment_batch(
     except ValueError:
         rel_i2v = str(i2v_path)
 
-    manifest: dict[str, Any] = {
-        "project_id": pid,
-        "profile": profile,
-        "candidate_id": candidate_id,
-        "execution_mode": execution_mode,
-        "segment_count": count,
-        "segment_duration_s": segment_duration_s,
-        "target_duration_s": target_duration_s,
-        "chain_tail_frame_count": tail_frames,
-        "chain_i2v_workflow": rel_i2v,
-        "segments": [],
-    }
-    manifest_path = project_dir / "manifest.json"
+    if existing_manifest:
+        manifest = dict(existing_manifest)
+        manifest.update(
+            {
+                "profile": profile,
+                "candidate_id": candidate_id,
+                "execution_mode": execution_mode,
+                "segment_count": count,
+                "segment_duration_s": segment_duration_s,
+                "target_duration_s": target_duration_s,
+                "chain_tail_frame_count": tail_frames,
+                "chain_i2v_workflow": rel_i2v,
+            }
+        )
+    else:
+        manifest = {
+            "project_id": pid,
+            "display_name": (display_name or "").strip() or None,
+            "profile": profile,
+            "candidate_id": candidate_id,
+            "execution_mode": execution_mode,
+            "segment_count": count,
+            "segment_duration_s": segment_duration_s,
+            "target_duration_s": target_duration_s,
+            "chain_tail_frame_count": tail_frames,
+            "chain_i2v_workflow": rel_i2v,
+            "segments": [],
+            "runs": [],
+        }
+    if display_name and not existing_manifest:
+        manifest["display_name"] = display_name.strip()
+
+    manifest["base_prompt"] = base_prompt
+    manifest["segment_prompts"] = segment_prompts or [
+        p["text"] for p in prompts
+    ]
 
     gate = admission_gate_for_profile(profile)
     url_strategy: str = "least_busy" if execution_mode == "concurrent" else "fixed"
     workers = 1 if execution_mode == "chain" else comparison_worker_count(profile)
     progress_lock = threading.Lock()
     segment_results: list[dict[str, Any]] = [{} for _ in range(count)]
+    if existing_manifest:
+        segment_results = seed_segment_results(existing_manifest, count)
+
+    run_indices = list(range(start_segment_index, end_idx + 1))
 
     def _run_index(index: int, prompt_entry: dict[str, Any]) -> dict[str, Any]:
         seg_dir = segments_dir / f"{index:03d}"
@@ -253,22 +334,74 @@ def run_segment_batch(
             if gate is not None and token is not None:
                 gate.release(token)
 
+        comfy_prompt_id = result.get("prompt_id")
+        history = result.get("history") or {}
+        _write_comfy_history(seg_dir / "comfy_history.json", comfy_prompt_id, history)
+
+        failure = comfy_client.history_failure(history)
+        if failure is not None:
+            detail = failure.get("exception_message") or failure
+            raise ComfySegmentError(
+                f"ComfyUI reported an error: {detail}",
+                comfy_prompt_id=comfy_prompt_id,
+                comfy_status="error",
+                comfy_error=failure,
+            )
+
         rel_out = result.get("output_path")
         resolved = resolve_comfy_output_path(str(rel_out) if rel_out else None)
+        if resolved is None:
+            raise ComfySegmentError(
+                f"ComfyUI finished without a video file on disk (history output: {rel_out!r})",
+                comfy_prompt_id=comfy_prompt_id,
+                comfy_status="success",
+                comfy_error={"reason": "no_output_on_disk", "output_path_comfy": rel_out},
+            )
         return {
             "ok": True,
             "index": index,
             "prompt_id": prompt_entry["id"],
-            "output_path": str(resolved) if resolved else rel_out,
+            "comfy_prompt_id": comfy_prompt_id,
+            "comfy_status": "success",
+            "comfy_error": None,
+            "output_path": str(resolved),
             "output_path_comfy": rel_out,
             "wall_seconds": result.get("wall_seconds"),
             "comfyui_url": result.get("comfyui_url"),
+            "prompt_text": prompt_entry["text"],
             **chain_meta,
         }
 
     def _run_index_safe(index: int, prompt_entry: dict[str, Any]) -> dict[str, Any]:
+        seg_dir = segments_dir / f"{index:03d}"
+        if segment_results[index].get("ok"):
+            archive_segment_outputs(seg_dir)
+        failed: dict[str, Any] = {
+            "ok": False,
+            "index": index,
+            "prompt_id": prompt_entry["id"],
+            "prompt_text": prompt_entry["text"],
+        }
         try:
             return _run_index(index, prompt_entry)
+        except ComfySegmentError as exc:
+            return {
+                **failed,
+                "output_path": None,
+                "comfy_prompt_id": exc.comfy_prompt_id,
+                "comfy_status": exc.comfy_status,
+                "comfy_error": exc.comfy_error,
+                "error": str(exc),
+            }
+        except httpx.HTTPStatusError as exc:
+            body = exc.response.text[:4000]
+            return {
+                **failed,
+                "output_path": None,
+                "comfy_status": "rejected",
+                "comfy_error": {"http_status": exc.response.status_code, "body": body},
+                "error": f"ComfyUI rejected the prompt (HTTP {exc.response.status_code}): {body}",
+            }
         except (
             FileNotFoundError,
             TimeoutError,
@@ -277,63 +410,86 @@ def run_segment_batch(
             RuntimeError,
             TailExtractError,
         ) as exc:
-            return {
-                "ok": False,
-                "index": index,
-                "prompt_id": prompt_entry["id"],
-                "error": str(exc),
-            }
+            return {**failed, "output_path": None, "error": str(exc)}
 
+    resumed_at = datetime.now(timezone.utc).isoformat()
     if execution_mode == "chain":
-        for i, entry in enumerate(prompts):
-            segment_results[i] = _run_index_safe(i, entry)
+        for i in run_indices:
+            segment_results[i] = _run_index_safe(i, prompts[i])
             manifest["segments"] = list(segment_results)
-            _write_manifest(manifest_path, manifest)
+            _write_manifest(manifest_file, manifest)
     else:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = {
-                pool.submit(_run_index_safe, i, entry): i for i, entry in enumerate(prompts)
+                pool.submit(_run_index_safe, i, prompts[i]): i for i in run_indices
             }
             for fut in as_completed(futures):
                 idx = futures[fut]
                 segment_results[idx] = fut.result()
                 with progress_lock:
                     manifest["segments"] = list(segment_results)
-                    _write_manifest(manifest_path, manifest)
+                    _write_manifest(manifest_file, manifest)
 
     ok_count = sum(1 for s in segment_results if s.get("ok"))
     master_path = project_dir / "master.mp4"
     stitched = False
-    if stitch and ok_count == count:
-        paths: list[Path] = []
-        for s in segment_results:
-            raw = s.get("output_path")
-            if not raw:
-                continue
-            p = Path(str(raw))
-            if not p.is_file():
-                resolved = resolve_comfy_output_path(str(raw))
-                if resolved is not None:
-                    p = resolved
-            paths.append(p)
-        try:
-            stitch_segments(paths, master_path)
-            stitched = True
-        except (OSError, RuntimeError, FileNotFoundError, ValueError):
-            stitched = False
+    stitch_error: str | None = None
+    if stitch and ok_count < count:
+        stitch_error = f"{count - ok_count} of {count} segments failed; master not built"
+    elif stitch:
+        paths = [Path(str(s["output_path"])) for s in segment_results]
+        missing = [str(p) for p in paths if not p.is_file()]
+        if missing:
+            stitch_error = f"segment files missing on disk: {missing}"
+        else:
+            try:
+                stitch_segments(paths, master_path)
+                stitched = True
+            except (OSError, RuntimeError, FileNotFoundError, ValueError) as exc:
+                stitch_error = str(exc)
 
+    warnings = continuity_warnings(
+        start=start_segment_index,
+        end=end_idx,
+        segment_count=count,
+        preserve_after_end=preserve_after_end,
+    )
+    runs = list(manifest.get("runs") or [])
+    runs.append(
+        {
+            "start_segment_index": start_segment_index,
+            "end_segment_index": end_idx,
+            "resumed_at": resumed_at,
+            "comparison_job_id": comparison_job_id,
+            "preserve_after_end": preserve_after_end,
+        }
+    )
     manifest["segments"] = segment_results
     manifest["stitched"] = stitched
     manifest["master_path"] = str(master_path) if stitched else None
-    _write_manifest(manifest_path, manifest)
+    manifest["stitch_error"] = stitch_error
+    manifest["continuity_warnings"] = warnings
+    manifest["runs"] = runs
+    manifest["last_start_segment_index"] = start_segment_index
+    manifest["last_end_segment_index"] = end_idx
+    _write_manifest(manifest_file, manifest)
 
     return {
         "project_id": pid,
-        "manifest_path": str(manifest_path),
+        "manifest_path": str(manifest_file),
         "execution_mode": execution_mode,
         "segment_count": count,
-        "totals": {"attempted": count, "ok": ok_count, "failed": count - ok_count},
+        "start_segment_index": start_segment_index,
+        "end_segment_index": end_idx,
+        "totals": {
+            "attempted": len(run_indices),
+            "ok": sum(1 for i in run_indices if segment_results[i].get("ok")),
+            "failed": sum(1 for i in run_indices if not segment_results[i].get("ok")),
+            "ok_overall": ok_count,
+        },
         "stitched": stitched,
+        "stitch_error": stitch_error,
+        "continuity_warnings": warnings,
         "master_path": str(master_path) if stitched else None,
         "segments": segment_results,
     }

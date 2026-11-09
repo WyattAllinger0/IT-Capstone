@@ -92,6 +92,55 @@ COMFY_OUTPUT_DIR=/opt/ai/ComfyUI/output   # adjust to YOUR Comfy output folder
 
 Install **Video Helper Suite** (VHS) if you follow Path A (`VHS_LoadVideo` / video tools). Restart Comfy after custom nodes.
 
+### VHS / ffmpeg troubleshooting (Spark)
+
+If Comfy warns about **missing ffmpeg** after installing VHS, or **VHS Load Video** never appears in the node menu, fix **ffmpeg on the same PATH Comfy uses**, then **fully restart** the Comfy process (not just reload the browser).
+
+1. **Install ffmpeg** (host / venv that launches Comfy):
+
+   ```bash
+   sudo apt update && sudo apt install -y ffmpeg
+   which ffmpeg && ffmpeg -version | head -n 1
+   ```
+
+   See also [dgx-spark-phase1.md §3](./dgx-spark-phase1.md) — `ffmpeg` is listed with other system deps.
+
+2. **If Comfy is systemd/tmux/cron:** ensure that environment sees `ffmpeg` (e.g. `PATH` includes `/usr/bin`). From the **same** shell you use to start Comfy, run `which ffmpeg` — if empty, fix PATH before restart.
+
+3. **Reload VHS:** open **`ComfyUI/custom_nodes/ComfyUI-VideoHelperSuite`**, run `pip install -r requirements.txt` inside Comfy’s Python/venv if the README asks for it, then restart Comfy.
+
+4. **Find the node in the UI:** right‑click canvas → **Add Node** → search **`VHS`** or **`Load Video`**. Nodes show as **VHS_LoadVideo** / **VHS_LoadVideoPath** in API JSON; pack name in the menu is often **Video Helper Suite**. If nothing appears, check the Comfy terminal for Python **import errors** (missing dep); resolve those before expecting VHS nodes.
+
+5. **ComfyUI Manager (optional):** reinstall/update **Video Helper Suite** after ffmpeg is fixed, then restart again.
+
+6. **`No module named 'cv2'`** — VHS needs **OpenCV** (Python package `cv2`). Install it into **the same Python / venv that runs Comfy**, not only system pip:
+
+   ```bash
+   # If Comfy uses a venv (common):
+   source /opt/ai/ComfyUI/.venv/bin/activate   # adjust path
+   pip install opencv-python-headless
+   # or: pip install -r custom_nodes/ComfyUI-VideoHelperSuite/requirements.txt
+   ```
+
+   On some ARM setups `opencv-python-headless` wheels are missing — try `pip install opencv-python` or your lab’s approved OpenCV build. After install, **restart Comfy** and confirm the startup log has **no** VHS import traceback.
+
+#### apt lock: `Could not get lock … held by packagekitd`
+
+**Ubuntu/Pop/etc.** often run **PackageKit** (`packagekitd`) in the background. It holds apt’s lock while refreshing the software catalog — **do not delete** `/var/lib/apt/lists/lock`.
+
+**Do one of:**
+
+- Wait **2–5 minutes** and retry `sudo apt update && sudo apt install -y ffmpeg`.
+- Or stop PackageKit briefly (lab policy permitting), then install:
+
+  ```bash
+  sudo systemctl stop packagekit
+  sudo apt update && sudo apt install -y ffmpeg
+  sudo systemctl start packagekit   # optional
+  ```
+
+- Or use **GNOME Software** / **Discover** to install **ffmpeg** if your lab prefers GUI package installs.
+
 ---
 
 ## Part 1 — T2V workflow (`t2v_14b_production.json`)
@@ -228,16 +277,169 @@ Use this when you want **multi-frame reference conditioning** from the prior seg
 
 ### Build the graph (operator, once)
 
+#### A) “Load Video” (built-in) vs **VHS_LoadVideo** — will it work?
+
+Workbench injects an **absolute filesystem path** to `tail_24f.mp4` into the **first** matching loader (see [`_inject_tail_media`](../../src/film_pipeline/comfy_client.py)): it prefers the **`video`** input, else sets **`file`** or **`image`**.
+
+| Node in UI | Typical `class_type` | Injected input | Practical note |
+|------------|----------------------|----------------|----------------|
+| **Load Video** (Comfy built‑in) | `LoadVideo` | Usually **`file`** | Official docs expect files under Comfy’s **input** folder (dropdown). **Test:** after export, does queuing with a full path in `file` work? If not, use **VHS_LoadVideoPath** (path string) or copy/symlink the tail into `ComfyUI/input/`. |
+| **VHS Load Video** / **Load Video (path)** | `VHS_LoadVideo` / `VHS_LoadVideoPath` | **`video`** or **`file`** | Best fit for Workbench: path‑based loads are the normal case for automation. |
+
+**Recommendation:** For **chain automation**, prefer **`VHS_LoadVideo`** or **`VHS_LoadVideoPath`** titled **`Tail ReferenceVideo`**. Use built‑in **Load Video** only if you confirm your Comfy build accepts the injected absolute path in **`file`**.
+
+#### B) You do **not** see **`WanMultiFrameRefToVideo`**
+
+That node exists **only** after [**ComfyUI-Wan22FMLF**](https://github.com/wallen0322/ComfyUI-Wan22FMLF) installs and Comfy starts without import errors.
+
+1. Clone into `ComfyUI/custom_nodes/ComfyUI-Wan22FMLF` (exact folder name may vary; one folder per repo).
+2. In that env: `pip install -r requirements.txt` (use **the same Python/venv as Comfy**).
+3. **Restart Comfy** from a terminal and read the log: any **traceback** for `Wan22FMLF` means the node will never register — fix the error first.
+4. Add Node → search **`WanMultiFrame`** or **`FMLF`**. If still missing, open an issue with your Comfy version + the **first** Python error from startup.
+
+**Easier path if FMLF is blocked:** use **Part 2 Path A** — **`Tail ReferenceVideo` → last frame → `WanImageToVideo`** (single‑frame conditioning). Switch [`spark.yaml`](../../config/profiles/spark.yaml) `chain_i2v_workflow` back to `i2v_14b_chain.json` (last‑frame graph). You can add FMLF later.
+
+#### C) Concrete wiring: from **`Tail ReferenceVideo`** to **24 IMAGE** → FMLF
+
+Exact VHS node names differ by VHS version; use this **pattern** in the UI:
+
+1. **Loader (titled `Tail ReferenceVideo`)**  
+   - Prefer **VHS_LoadVideo** / **VHS_LoadVideoPath**: path **`video` / `file` / `path`** left empty in the saved JSON; Workbench fills the absolute path at runtime.
+
+2. **VHS loader already outputs `IMAGE` (your case)**  
+   Some VHS nodes load from path and decode straight to **IMAGE** (batch), with **`frame_load_cap`**, **`force_rate`**, **`select_every_nth`**, **`skip_first_frames`**, **`custom_width`/`custom_height`**. Use them so you pass **exactly 24** frames into FMLF:
+
+   | Control | Suggested value | Why |
+   |---------|-----------------|-----|
+   | **`frame_load_cap`** | **24** | Matches [`chain_tail_frame_count`](../../config/profiles/spark.yaml) / `tail_24f.mp4` (~1 s @ 24 fps). |
+   | **`force_rate`** | **24** | Match segment / project fps (see Part 2 “Long-form segments”). |
+   | **`select_every_nth`** | **1** | Use every decoded frame (no downsampling). |
+   | **`skip_first_frames`** | **0** | Tail clip is *already* the last 24 frames of the prior segment — do not skip. |
+   | **`custom_width` / `custom_height`** | **1280** / **720** (or leave off if node scales sensibly) | Match segment resolution; avoids size mismatch with `WanMultiFrameRefToVideo` **`width`/`height`**. |
+
+   **Manual check:** queue with a test `tail_24f.mp4`; confirm the batch length is **24** (Preview / image count node if you have one).
+
+3. **VIDEO → many IMAGE** (only if your loader outputs **VIDEO**)  
+   Add a node whose **input** is **VIDEO** and output is **`IMAGE`**. Trim to **24** frames if needed (**slice / batch index**).
+
+4. **`WanMultiFrameRefToVideo`** (or **Wan Multi-Frame Reference** in the UI)  
+   - Connect **`ref_images`** ← the **24**‑frame **`IMAGE`** output.  
+   - **`length`** = **96**, **`width`** × **`height`** = **1280** × **720**.  
+   - **`ref_positions`**: **start‑anchored** continuity — e.g. **`0,1,2,3,...,23`** as a comma string (or ratios near 0 per [FMLF README](https://github.com/wallen0322/ComfyUI-Wan22FMLF)); avoid empty string if you do not want refs spread across the full 96 frames.  
+   - Wire **`positive` / `negative` / `vae`** per the FMLF example in that repo (dual path to your Wan I2V high/low samplers like the stock Wan 2.2 I2V template).
+   - **`clip_vision_output`:** **optional**. Connect only if the FMLF README / example workflow for your build uses CLIP Vision (e.g. a **CLIP Vision Encode** feeding this socket). If left empty, many graphs still run; follow the upstream example.
+
+**Arrangement (signal flow):**
+
+```text
+[CLIP+ Text] ────────────────┐
+[CLIP- Text] ────────────────┼──► WanMultiFrameRefToVideo ◄── ref_images ── [Tail ReferenceVideo → IMAGE ×24]
+[VAE load] ──────────────────┘              │
+                                             ├──► (conditioning / masks) ──► Wan I2V samplers (high noise → low noise)
+[Empty latent 96f 1280×720] ───────────────────────────────────────────────────► KSampler / sampling stack
+                                             └──► VAE decode → SaveVideo
+```
+
+Keep the **official Wan 2.2 I2V** pieces you already have: **UNET** high/low loaders, **scheduler**, **Empty*Latent*** (or equivalent) with **length = 96** for 4 s @ 24 fps. FMLF replaces or wraps the old **`WanImageToVideo`** + single **LoadImage** path — disconnect the template’s old start image from the sampler and use **FMLF’s outputs** into the dual-path sampler inputs exactly as the FMLF repo’s Wan 2.2 example shows.
+
+5. **Positive CLIP** title must include **`Positive`**.
+
+6. **SaveVideo** / **VHS_VideoCombine** as usual.
+
+7. **Save (API Format)** → `~/IT-Capstone/workflows/wan22/i2v_14b_fmlf_chain.json`.
+
+**Manual test before Workbench:** Point **`Tail ReferenceVideo`** at a real `tail_24f.mp4` (from `ffmpeg -sseof -1 -i segment.mp4 -frames:v 24 …`). Queue once; confirm 24 refs flow and the MP4 looks sane.
+
+#### D) Is it OK to **build manually**? Yes — template won’t match
+
+The stock **Wan 2.2 14B I2V** Comfy template uses **`WanImageToVideo`** + **Empty\*Latent** (or similar). **FMLF replaces that path:** **`Wan Multi-Frame Reference`** (`class_type`: **`WanMultiFrameRefToVideo`**) **outputs the initial `LATENT`** plus **split conditioning** for **high-noise vs low-noise** passes. So you **remove** the template’s single start-image / empty-latent chain for segment conditioning and wire **exactly** like the FMLF author’s graph.
+
+**Fastest path:** copy structure from  
+`ComfyUI-Wan22FMLF/example_workflows/Wan22FMLF-1109update.json`  
+([raw link](https://raw.githubusercontent.com/wallen0322/ComfyUI-Wan22FMLF/main/example_workflows/Wan22FMLF-1109update.json)) — it is already **Wan 2.2 I2V A14B high/low + `WanMultiFrameRefToVideo` + two `KSamplerAdvanced`**. In the UI: **Load** → drag `.json` onto Comfy (or workflow menu), then **swap the `LoadImage` / `ImageBatchMulti` branch** for your **Tail ReferenceVideo → 24× IMAGE** branch.
+
+**If building from empty canvas**, match **this topology** (names are **Comfy UI** labels; **`class_type`** is what appears in API JSON):
+
+##### 1) Models (I2V 14B — same weights as official I2V, not T2V)
+
+| Order | Node (search) | `class_type` | Settings / notes |
+|-------|----------------|-------------|-------------------|
+| a | **UNETLoader** (high) | `UNETLoader` | Your **I2V high** file (e.g. `…i2v_high_noise_14B…`), `dtype` per lab (fp8_e4m3fn, etc.) |
+| b | **UNETLoader** (low) | `UNETLoader` | **I2V low** pair |
+| c | **CLIPLoader** | `CLIPLoader` | `umt5_…`, type **wan** (same as official Wan workflow) |
+| d | **VAELoader** | `VAELoader` | **`wan_2.1_vae.safetensors`** |
+| e | **ModelSamplingSD3** ×2 | `ModelSamplingSD3` | One feed **high** UNET, one **low** UNET — `sigma_max` / widget values match the official **I2V** graph you trust (see FMLF example: widget often **`[11]`** for both). |
+
+##### 2) Text
+
+| Node | `class_type` | Title / widget |
+|------|--------------|----------------|
+| **CLIP Text Encode** (positive) | `CLIPTextEncode` | Title must include **`Positive`**; connect **CLIP** from **CLIPLoader**. |
+| **CLIP Text Encode** (negative) | `CLIPTextEncode` | Any title; plug same CLIP. |
+
+##### 3) Tail → **24 × IMAGE** (your VHS path loader)
+
+| Node | Notes |
+|------|--------|
+| **VHS Load Video (path)** or equivalent | **Title:** **`Tail ReferenceVideo`**. Leave path empty in saved API JSON. |
+| **Image batch / repeat** | If VHS outputs one **IMAGE** tensor with **batch = 24**, you can feed it straight to **`ref_images`**. If you have **24 separate images**, use **ImageBatchMulti** / VHS batch node so **`ref_images`** receives **one** connection of type **IMAGE** with **24** frames. **Settings:** `frame_load_cap = 24`, `force_rate = 24`, `select_every_nth = 1`, `skip_first_frames = 0`, `custom_width/height = 1280/720` (see §C table). |
+
+##### 4) **Wan Multi-Frame Reference** (`WanMultiFrameRefToVideo`)
+
+Per upstream [`wan_multi_frame.py`](https://github.com/wallen0322/ComfyUI-Wan22FMLF/blob/main/wan_multi_frame.py), inputs are (in schema order): **positive, negative, vae, width, height, length, batch_size, ref_images**, then mode / strengths / optional CLIP Vision.
+
+**Workbench segment target (4 s @ 24 fps):**
+
+| Field | Value |
+|-------|--------|
+| **width** | **1280** |
+| **height** | **720** |
+| **length** | **96** (must be **1 + 4k** per node — 96 = 1 + 4×23 ✓) |
+| **batch_size** | **1** |
+| **mode** | **NORMAL** (or `SINGLE_PERSON` if README fits your shot) |
+| **ref_positions** | **Comma list of frame indices** — for 24 refs over 96 frames use **4-frame anchors**, e.g. `0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,68,72,76,80,84,88,92` (24 values). The node internally aligns to **4-frame** boundaries; see `_parse_positions` / `align_position` in the same file. Leaving **`ref_positions` empty** auto-spreads refs across the clip (weaker chain continuity). |
+| **ref_strength_high** / **ref_strength_low** | Start near **0.43 / 0.2** (FMLF example-style) and tune; README suggests ranges when mid frames flicker. |
+| **end_frame_strength_*** | Often **0** in small widget slots in the example — tune after first tests. |
+| **structural_repulsion_boost** | **1.0** until you need stronger motion. |
+| **clip_vision_output** | **Leave disconnected** unless you add **CLIP Vision Encode** per FMLF example. |
+
+**Outputs (4 sockets):**
+
+| Output | Connect to |
+|--------|------------|
+| **positive_high** | **KSamplerAdvanced** #1 → `positive` |
+| **positive_low** | **KSamplerAdvanced** #2 → `positive` |
+| **negative** | **Both** samplers → `negative` (same negative tensor — same as FMLF example) |
+| **latent** | **KSamplerAdvanced** #1 → **`latent_image`** (initial latent **comes from FMLF**, not Empty Latent) |
+
+##### 5) Two-pass sampling (matches FMLF example `Wan22FMLF-1109update.json`)
+
+| Node | `class_type` | Role |
+|------|--------------|------|
+| **KSamplerAdvanced** #1 | `KSamplerAdvanced` | **High-noise** UNet path: **model** ← high UNet + **ModelSamplingSD3**; **positive** ← `positive_high`; **negative** ← FMLF negative; **latent_image** ← FMLF **latent**; **steps / start_end** — first segment of schedule (example uses steps **0 → 3** of total **5** for Euler/simple — **copy exact schedule from FMLF example**, then align **total steps** to production **40** once it runs). |
+| **KSamplerAdvanced** #2 | `KSamplerAdvanced` | **Low-noise** path: **model** ← low UNet; **positive** ← `positive_low`; **negative** ← same; **latent_image** ← **LATENT** output of sampler #1; **remaining step range** (example: **3 → end**). |
+
+Tune **step split** (how many steps on high vs low) to match Wan 2.2 I2V practice — the FMLF JSON is a **small** Euler demo; your production graph should use the same **40 steps / CFG** as [Part 2](#part-2--chain-friendly-i2v-workflow-i2v_14b_chainjson) once wired.
+
+##### 6) Decode and save
+
+| Node | `class_type` | Notes |
+|------|--------------|--------|
+| **VAEDecode** | `VAEDecode` | samples ← last KSampler; **vae** ← `wan_2.1_vae` |
+| **VHS Video Combine** or **SaveVideo** | `VHS_VideoCombine` / `SaveVideo` | **FPS 24**, prefix `video/…` — Workbench overrides prefix per segment job. |
+
+##### 7) Export
+
+**Save (API Format)** → `~/IT-Capstone/workflows/wan22/i2v_14b_fmlf_chain.json`. Confirm **`Tail ReferenceVideo`** node exists and **`WanMultiFrameRefToVideo`** is present.
+
+**Sanity:** `positive` text encode node title still contains **`Positive`** for Workbench inject.
+
+#### Original short checklist
+
 1. Comfy → load template **Wan 2.2 14B Image-to-Video** ([official doc](https://docs.comfy.org/tutorials/video/wan/wan2_2)); ensure **I2V** checkpoints.
-2. Add **VHS** video loader; set node **Title** to exactly **`Tail ReferenceVideo`** (Workbench matches this title for inject).
-3. Wire **Tail ReferenceVideo** → nodes that output **24** frames as **`IMAGE`** (batch or list your FMLF node accepts). Match **`chain_tail_frame_count`** in [`config/profiles/spark.yaml`](../../config/profiles/spark.yaml) (default **24**).
-4. Replace **`WanImageToVideo`** conditioning with **`WanMultiFrameRefToVideo`**:
-   - Connect **`ref_images`** from the frame batch.
-   - Set **`length`** = **96**, **`width`** × **`height`** = **1280** × **720** for 4 s @ 24 fps segments.
-   - Set **`ref_positions`** to **start-anchored** continuity (e.g. comma-separated indices **`0,1,2,...,23`** aligned to the 96-frame latent grid per FMLF docs). **Avoid** leaving positions empty if the goal is “continue from the prior second” rather than spreading keys across the whole clip.
-5. Positive CLIP node title must include **`Positive`** (Workbench prompt inject).
-6. Keep **SaveVideo** / **VHS_VideoCombine**; filename pattern compatible with Workbench prefix (`video/seg_XXX`).
-7. **Save (API Format)** → `~/IT-Capstone/workflows/wan22/i2v_14b_fmlf_chain.json` (overwrite the repo **placeholder**; see below).
+2. Add the titled **`Tail ReferenceVideo`** loader (prefer VHS path variant; see table above).
+3. VIDEO → **24× IMAGE** → **`WanMultiFrameRefToVideo`** → rest of Wan I2V stack (see FMLF + official I2V).
+4. Positive / Save / export as above.
 
 **Placeholder in repo:** [`workflows/wan22/i2v_14b_fmlf_chain.json`](../../workflows/wan22/i2v_14b_fmlf_chain.json) is a minimal stub so CI can lint titles/class types. **Replace it** with your real Spark export before production runs.
 
@@ -257,6 +459,19 @@ Restart Workbench. To revert to last-frame chain only, point `chain_i2v_workflow
 
 For segment 1+, `manifest.json` segment entries include **`chain_conditioning`**: **`fmlf_24f_video`** when the tail MP4 injected and the workflow filename contains **`fmlf`**; **`tail_24f`** for the standard chain file; **`single_frame_fallback`** if ffmpeg could not extract the tail and Workbench used `tail_last.png`.
 
+Every segment also records what Comfy said:
+
+| Field | Meaning |
+|-------|---------|
+| `ok` | `true` only when Comfy finished without error **and** the MP4 exists on disk |
+| `comfy_prompt_id` | Comfy's prompt id, to match against Comfy's history or console |
+| `comfy_status` | `success`, `error` (Comfy ran and failed), `rejected` (Comfy refused the prompt, usually HTTP 400), or empty for local failures |
+| `comfy_error` | For `error`: `node_id`, `node_type`, `exception_type`, `exception_message`. For `rejected`: `http_status` and Comfy's response `body` |
+| `error` | Human-readable reason |
+| `stitch_error` (top level) | Why `master.mp4` was not built, e.g. `1 of 2 segments failed; master not built` |
+
+`segments/NNN/comfy_history.json` holds the Comfy history for that segment (status, error messages with traceback, output filenames). It leaves out the graph, so it stays small enough to sync. Read it first when a segment fails.
+
 ### Validate
 
 ```bash
@@ -269,7 +484,7 @@ pytest tests/test_segment_workflow.py -q
 
 Same as [spark-parallel-deploy.md §8](./spark-parallel-deploy.md#8-long-form-segments-3-segments-smoke):
 
-- Compare → **Long-form segments** → **Execution mode: Chain** → candidate **wan22_14b** → segment duration **4** s → target **60** s for ~**15** segments (or **12** s for a 3-seg smoke).
+- **Chain** tab (top nav, right after Compare) → **Host profile: spark** → **Execution mode: Chain** → candidate **wan22_14b** → segment duration **4** s → target **60** s for ~**15** segments (or **12** s for a 3-seg smoke).
 - Optional: one line per segment in **per-segment prompts** (line count must equal segment count).
 - **Run segment batch**. Leave the tab open until the job completes.
 
@@ -296,7 +511,7 @@ curl -s -X POST http://127.0.0.1:8787/api/film/segment-run \
   }'
 ```
 
-Outputs: `data/film-projects/<project_id>/manifest.json`, per-segment MP4s, **`master.mp4`** when stitch succeeds.
+Outputs: `data/film-projects/<project_id>/manifest.json`, `segments/NNN/comfy_history.json` per segment, per-segment MP4s, and **`master.mp4`** only when every segment succeeded and every file is on disk. The project folder syncs to OneDrive, so these files are readable off the Spark.
 
 ---
 
@@ -450,7 +665,7 @@ PY
 ## Part 4 — End-to-end chain smoke (Workbench)
 
 1. Three Comfy instances **or** single Wan on `:8188` (chain uses **one** job at a time).
-2. Compare tab → **Long-form segments** → mode **Chain**.
+2. **Chain** tab → mode **Chain** (host profile **spark**).
 3. Candidate **wan22_14b**, base prompt, **segment 4 s**, **target 12 s** (3 segments).
 4. Run batch; watch job output for `chain_conditioning`: `tail_24f` vs `single_frame_fallback`.
 5. Inspect manifest:

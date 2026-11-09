@@ -213,7 +213,7 @@ Failed rows are independent — re-run a subset by posting only the failed promp
 
 ### Concurrent (3 Wan workers if pool configured)
 
-Compare tab → **Long-form segments** → mode **Concurrent** → candidate **wan22_14b** → base prompt → segment **4** s, target **12** s (3 segments). Optional: three lines in **per-segment prompts**.
+**Chain** tab (top nav, after Compare) → host profile **spark** → mode **Concurrent** → candidate **wan22_14b** → base prompt → segment **4** s, target **12** s (3 segments). Optional: three lines in **per-segment prompts**.
 
 ```bash
 curl -s -X POST http://127.0.0.1:8787/api/film/segment-run \
@@ -236,12 +236,42 @@ curl -s -X POST http://127.0.0.1:8787/api/film/segment-run \
   }'
 ```
 
-Manifest: `data/film-projects/<project_id>/manifest.json`  
-Master (if stitch succeeds): `data/film-projects/<project_id>/master.mp4`
+Manifest: `data/film-projects/<project_id>/manifest.json` (per segment: `ok`, `comfy_status`, `comfy_error`; top level: `stitched`, `stitch_error`)  
+Per-segment Comfy history: `data/film-projects/<project_id>/segments/NNN/comfy_history.json`  
+Master (only if every segment succeeded and stitch runs): `data/film-projects/<project_id>/master.mp4`
 
 ### Chain (T2V → I2V with 24-frame tail)
 
 Set mode **Chain**, same durations. Segment 1+ uses the I2V workflow from `spark.yaml` (`chain_i2v_workflow`): **`tail_24f.mp4`** injected into the titled loader (**`Tail ReferenceVideo`**). Manifest **`chain_conditioning`**: `fmlf_24f_video` (FMLF file), `tail_24f` (standard chain), or `single_frame_fallback` if tail extract fails. Details: [wan22-chain-workflow-workbook.md](./wan22-chain-workflow-workbook.md) Part 2 vs Part 2c.
+
+### Resume / fix one segment (same project)
+
+Chain tab → select project → **Start shot** = **Through shot** = bad shot number (e.g. 11). Requires shot 10 ok on disk for tail extract. Preserves later shots unless you extend **Through shot**.
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/film/segment-run \
+  -H "Content-Type: application/json" \
+  -d '{
+    "profile": "spark",
+    "candidate_id": "wan22_14b",
+    "execution_mode": "chain",
+    "base_prompt": "Placeholder — use segment_prompts.",
+    "segment_duration_s": 4,
+    "target_duration_s": 80,
+    "project_id": "YOUR_PROJECT_ID",
+    "start_segment_index": 10,
+    "end_segment_index": 10,
+    "preserve_after_end": true,
+    "segment_prompts": ["..."],
+    "async_job": false
+  }'
+```
+
+List projects: `GET /api/film/segment-projects` · Detail: `GET /api/film/segment-projects/{id}`
+
+### Merge clips (no Comfy)
+
+**Merge** tab or `POST /api/film/merge` with `clips: ["path1", "path2", ...]` — ffmpeg concat to `data/film-projects/merges/`.
 
 ---
 
@@ -254,7 +284,10 @@ Set mode **Chain**, same durations. Segment 1+ uses the I2V workflow from `spark
 | OOM / hang | Stop fourth Comfy instance; use OOM fallback resolution in [dgx-spark-phase1.md](./dgx-spark-phase1.md) |
 | Wrong Comfy URL in events | Fix `comfy_instances` in `spark.yaml`; restart Workbench |
 | Chain fails on tail | Prior segment MP4 must exist on disk where Workbench/ffmpeg runs; need ≥24 frames at 24 fps |
-| Stitch failed | Segment paths must be local files ffmpeg can read; stitch manually from manifest paths |
+| Stitch failed | Read top-level `stitch_error` in the manifest. Usually a segment failed (no master by design) or a segment file is missing on disk |
+| Segment `ok: false`, `comfy_status: error` | Read `comfy_error` (node id, exception) in the manifest, then `segments/NNN/comfy_history.json` for the traceback |
+| Segment `ok: false`, `comfy_status: rejected` | Comfy refused the prompt before running. `comfy_error.body` names the bad input (for example a missing model or an invalid value) |
+| Segment `ok: true` but no MP4 | Should not happen now: this is recorded as `ok: false` with `reason: no_output_on_disk` |
 
 ---
 

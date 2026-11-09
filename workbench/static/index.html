@@ -15,14 +15,16 @@
       <button type="button" class="tab" data-tab="usage" role="tab">Usage</button>
       <button type="button" class="tab" data-tab="film" role="tab">Film</button>
       <button type="button" class="tab" data-tab="compare" role="tab">Compare</button>
+      <button type="button" class="tab" data-tab="chain" role="tab">Chain</button>
+      <button type="button" class="tab" data-tab="merge" role="tab">Merge</button>
       <button type="button" class="tab" data-tab="results" role="tab">Results</button>
     </nav>
   </header>
 
-  <section class="panel" id="health-panel">
-    <h2>Health</h2>
+  <details class="panel" id="health-panel" open>
+    <summary id="health-summary">Health: loading…</summary>
     <pre id="health-out">Loading…</pre>
-  </section>
+  </details>
 
   <div id="panel-direct" class="tab-panel active" role="tabpanel">
     <section class="panel">
@@ -213,49 +215,6 @@
       <p id="compare-queue-banner" class="hint" hidden>Queue job running — do not close this tab until complete.</p>
     </section>
     <section class="panel">
-      <h2>Long-form segments (Wan / Spark)</h2>
-      <p class="hint">
-        Build a multi-segment clip (e.g. 60s from 4s segments). <strong>Concurrent</strong> runs up to
-        <code>comparison_parallelism</code> Wan workers when configured. <strong>Chain</strong> auto-queues
-        T2V then I2V using the last 24 frames (~1s) of the previous segment.
-      </p>
-      <label>
-        Execution mode
-        <select id="segment-execution-mode">
-          <option value="concurrent">Concurrent (stage all segments)</option>
-          <option value="chain">Chain (T2V → I2V auto-queue)</option>
-        </select>
-      </label>
-      <label>
-        Candidate
-        <select id="segment-candidate"></select>
-      </label>
-      <label>
-        Base prompt
-        <textarea id="segment-base-prompt" rows="3" placeholder="Describe the full shot…"></textarea>
-      </label>
-      <label>
-        Optional: one prompt per segment (overrides base; one line per segment)
-        <textarea id="segment-extra-prompts" rows="4" placeholder="Segment 0 prompt&#10;Segment 1 prompt"></textarea>
-      </label>
-      <label>
-        Segment duration (s)
-        <input id="segment-duration-s" type="number" min="1" step="0.5" value="4" />
-      </label>
-      <label>
-        Target duration (s)
-        <input id="segment-target-s" type="number" min="4" step="1" value="60" />
-      </label>
-      <label>
-        Base seed
-        <input id="segment-base-seed" type="number" value="101" />
-      </label>
-      <div class="actions">
-        <button type="button" id="btn-segment-run">Run segment batch</button>
-      </div>
-      <pre id="segment-run-out"></pre>
-    </section>
-    <section class="panel">
       <h2>Rubric (what you are scoring)</h2>
       <p id="compare-rubric-scale" class="hint">Loading rubric…</p>
       <ul id="compare-rubric-dimensions" class="rubric-dimension-list"></ul>
@@ -300,6 +259,119 @@
         </thead>
         <tbody id="compare-results-body"></tbody>
       </table>
+    </section>
+  </div>
+
+  <div id="panel-chain" class="tab-panel" role="tabpanel" hidden>
+    <section class="panel">
+      <h2>Long-form segments (Wan / Spark)</h2>
+      <p class="hint">
+        Build a multi-segment clip (e.g. 60s from 4s segments). <strong>Chain</strong> runs segment 0 as T2V, then
+        each later segment as I2V conditioned on the last 24 frames (~1s) of the previous segment, and stitches
+        the results into <code>master.mp4</code> only if every segment finished. <strong>Concurrent</strong> stages
+        all segments at once across up to <code>comparison_parallelism</code> Wan workers when configured.
+        Per-segment Comfy history and any Comfy error are saved in the project folder
+        (<code>segments/NNN/comfy_history.json</code> and <code>manifest.json</code>).
+      </p>
+      <label>
+        Host profile
+        <select id="chain-profile"></select>
+      </label>
+      <label>
+        Project
+        <select id="segment-project">
+          <option value="">— New run —</option>
+        </select>
+      </label>
+      <label id="segment-slug-wrap">
+        New project id (optional slug)
+        <input type="text" id="segment-project-slug" placeholder="pip-story" />
+      </label>
+      <label>
+        Start shot # (1-based, for resume)
+        <input id="segment-start-shot" type="number" min="1" value="1" />
+      </label>
+      <label>
+        Through shot # (1-based)
+        <input id="segment-through-shot" type="number" min="1" value="" placeholder="same as start or last shot" />
+      </label>
+      <p id="segment-reference-hint" class="hint">Reference: —</p>
+      <label>
+        Execution mode
+        <select id="segment-execution-mode">
+          <option value="concurrent">Concurrent (stage all segments)</option>
+          <option value="chain">Chain (T2V → I2V auto-queue)</option>
+        </select>
+      </label>
+      <label>
+        Candidate
+        <select id="segment-candidate"></select>
+      </label>
+      <label>
+        Base prompt
+        <textarea id="segment-base-prompt" rows="3" placeholder="Describe the full shot…"></textarea>
+      </label>
+      <label>
+        Optional: one prompt per segment (overrides base; one line per segment)
+        <textarea id="segment-extra-prompts" rows="4" placeholder="Segment 0 prompt&#10;Segment 1 prompt"></textarea>
+      </label>
+      <label>
+        Segment duration (s)
+        <input id="segment-duration-s" type="number" min="1" step="0.5" value="4" />
+      </label>
+      <label>
+        Target duration (s)
+        <input id="segment-target-s" type="number" min="4" step="1" value="60" />
+      </label>
+      <label>
+        Base seed
+        <input id="segment-base-seed" type="number" value="101" />
+      </label>
+      <div class="actions">
+        <button type="button" id="btn-segment-refresh-projects">Refresh projects</button>
+        <button type="button" id="btn-segment-run">Run segment batch</button>
+      </div>
+      <h3>Segment status</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Shot</th>
+            <th>Ok</th>
+            <th>Path</th>
+          </tr>
+        </thead>
+        <tbody id="segment-status-grid"></tbody>
+      </table>
+      <pre id="segment-run-out"></pre>
+    </section>
+  </div>
+
+  <div id="panel-merge" class="tab-panel" role="tabpanel" hidden>
+    <section class="panel">
+      <h2>Merge clips (ffmpeg concat)</h2>
+      <p class="hint">
+        Enter absolute or repo-relative paths to MP4s on this host, one per row. Order is splice order.
+        Clips should share codec/resolution for <code>-c copy</code>. Requires <code>ffmpeg</code> on PATH.
+      </p>
+      <label>
+        Clips (one path per line)
+        <textarea id="merge-clips" rows="8" placeholder="/path/to/seg_000.mp4"></textarea>
+      </label>
+      <label>
+        Load from chain project
+        <select id="merge-source-project">
+          <option value="">—</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button type="button" id="btn-merge-load-project">Load OK segments (in order)</button>
+        <button type="button" id="btn-merge-run">Merge clips</button>
+      </div>
+      <label>
+        Output filename
+        <input id="merge-output-name" type="text" placeholder="merged_cut.mp4" />
+      </label>
+      <pre id="merge-out"></pre>
     </section>
   </div>
 

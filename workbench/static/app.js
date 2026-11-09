@@ -49,6 +49,12 @@ function setTab(name) {
   if (name === "compare") {
     loadCompareTab().catch(console.error);
   }
+  if (name === "chain") {
+    loadChainTab().catch(console.error);
+  }
+  if (name === "merge") {
+    loadMergeTab().catch(console.error);
+  }
   if (name === "film") {
     loadFilmTab().catch(console.error);
   }
@@ -134,6 +140,9 @@ async function loadTiers() {
 async function loadHealth() {
   const data = await fetchJson("/api/health");
   document.getElementById("health-out").textContent = JSON.stringify(data, null, 2);
+  const comfy = data.comfyui ? "Comfy OK" : "Comfy DOWN";
+  const events = data.events_store ? "events OK" : "events DOWN";
+  document.getElementById("health-summary").textContent = `Health: ${comfy} · ${events}`;
 }
 
 async function loadLedger() {
@@ -389,8 +398,182 @@ async function loadCompareExecutionHint() {
   }
 }
 
+let cachedSegmentProjectDetail = null;
+
+function shotToIndex(shot) {
+  const n = Number(shot);
+  if (!Number.isFinite(n) || n < 1) return 0;
+  return n - 1;
+}
+
+function updateSegmentReferenceHint() {
+  const hint = document.getElementById("segment-reference-hint");
+  const startShot = Number(document.getElementById("segment-start-shot")?.value || 1);
+  if (!hint) return;
+  if (startShot <= 1) {
+    hint.textContent = "Reference: segment 0 uses T2V (no prior clip).";
+    return;
+  }
+  const refIdx = startShot - 2;
+  const summary = cachedSegmentProjectDetail?.summary;
+  const refRow = summary?.segments?.find((s) => s.index === refIdx);
+  if (refRow?.ok) {
+    hint.textContent = `Reference: shot ${startShot - 1} (index ${refIdx}) is ok — chain tail from that MP4.`;
+  } else if (cachedSegmentProjectDetail) {
+    hint.textContent = `Reference: shot ${startShot - 1} missing or not ok — fix before resuming.`;
+  } else {
+    hint.textContent = `Reference: shot ${startShot - 1} (index ${refIdx}) must be ok on disk for chain resume.`;
+  }
+}
+
+function renderSegmentStatusGrid(summary) {
+  const tbody = document.getElementById("segment-status-grid");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+  const rows = summary?.segments || [];
+  if (!rows.length) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td colspan=\"3\">No project loaded — run a batch or select a project.</td>";
+    tbody.appendChild(tr);
+    return;
+  }
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${row.shot_number ?? row.index + 1}</td>
+      <td>${row.ok ? "yes" : "no"}</td>
+      <td><code>${row.output_path || "—"}</code></td>
+    `;
+    tr.addEventListener("click", () => {
+      const shot = row.shot_number ?? row.index + 1;
+      const startEl = document.getElementById("segment-start-shot");
+      const throughEl = document.getElementById("segment-through-shot");
+      if (startEl) startEl.value = String(shot);
+      if (throughEl) throughEl.value = String(shot);
+      updateSegmentReferenceHint();
+    });
+    tbody.appendChild(tr);
+  }
+}
+
+async function loadSegmentProjectDetail(projectId) {
+  if (!projectId) {
+    cachedSegmentProjectDetail = null;
+    renderSegmentStatusGrid(null);
+    updateSegmentReferenceHint();
+    return;
+  }
+  const data = await fetchJson(`/api/film/segment-projects/${encodeURIComponent(projectId)}`);
+  cachedSegmentProjectDetail = data;
+  const manifest = data.manifest || {};
+  const sp = manifest.segment_prompts;
+  if (Array.isArray(sp) && sp.length) {
+    const ta = document.getElementById("segment-extra-prompts");
+    if (ta) ta.value = sp.join("\n");
+  }
+  if (manifest.base_prompt) {
+    const base = document.getElementById("segment-base-prompt");
+    if (base && !String(base.value || "").trim()) base.value = manifest.base_prompt;
+  }
+  if (manifest.segment_duration_s != null) {
+    const el = document.getElementById("segment-duration-s");
+    if (el) el.value = String(manifest.segment_duration_s);
+  }
+  if (manifest.target_duration_s != null) {
+    const el = document.getElementById("segment-target-s");
+    if (el) el.value = String(manifest.target_duration_s);
+  }
+  if (manifest.execution_mode) {
+    const el = document.getElementById("segment-execution-mode");
+    if (el) el.value = manifest.execution_mode;
+  }
+  if (manifest.candidate_id) {
+    const el = document.getElementById("segment-candidate");
+    if (el) el.value = manifest.candidate_id;
+  }
+  const next = data.summary?.next_suggested_start;
+  if (typeof next === "number" && next < (data.summary?.segment_count || 1)) {
+    const startShot = next + 1;
+    const startEl = document.getElementById("segment-start-shot");
+    const throughEl = document.getElementById("segment-through-shot");
+    if (startEl) startEl.value = String(startShot);
+    if (throughEl && !throughEl.value) throughEl.value = String(data.summary.segment_count || startShot);
+  }
+  renderSegmentStatusGrid(data.summary);
+  updateSegmentReferenceHint();
+}
+
+async function loadSegmentProjects() {
+  const data = await fetchJson("/api/film/segment-projects");
+  const selects = [
+    document.getElementById("segment-project"),
+    document.getElementById("merge-source-project"),
+  ];
+  for (const sel of selects) {
+    if (!sel) continue;
+    const current = sel.value;
+    sel.innerHTML = sel.id === "segment-project"
+      ? "<option value=\"\">— New run —</option>"
+      : "<option value=\"\">—</option>";
+    for (const p of data.projects || []) {
+      const opt = document.createElement("option");
+      opt.value = p.project_id;
+      const label = p.display_name || p.project_id;
+      opt.textContent = `${label} · ${p.ok_count}/${p.segment_count} ok`;
+      sel.appendChild(opt);
+    }
+    if (current) sel.value = current;
+  }
+}
+
+async function loadChainTab() {
+  const chainProfile = document.getElementById("chain-profile");
+  if (chainProfile.options.length === 0) {
+    const data = await fetchJson("/api/profiles");
+    for (const p of data.profiles) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.label;
+      if (p.id === data.default_profile) opt.selected = true;
+      chainProfile.appendChild(opt);
+    }
+    const mainProfile = document.getElementById("profile");
+    if (mainProfile && mainProfile.value) chainProfile.value = mainProfile.value;
+    chainProfile.addEventListener("change", () => {
+      loadSegmentCandidates().catch(console.error);
+    });
+    document.getElementById("segment-project")?.addEventListener("change", () => {
+      const pid = document.getElementById("segment-project")?.value || "";
+      const slugWrap = document.getElementById("segment-slug-wrap");
+      if (slugWrap) slugWrap.hidden = Boolean(pid);
+      loadSegmentProjectDetail(pid || null).catch(console.error);
+    });
+    for (const id of ["segment-start-shot", "segment-through-shot"]) {
+      document.getElementById(id)?.addEventListener("input", updateSegmentReferenceHint);
+    }
+    document.getElementById("segment-execution-mode")?.addEventListener("change", () => {
+      const mode = document.getElementById("segment-execution-mode")?.value;
+      const disable = mode !== "chain";
+      for (const id of ["segment-start-shot", "segment-through-shot", "segment-project"]) {
+        const el = document.getElementById(id);
+        if (el) el.disabled = disable && id !== "segment-project";
+      }
+    });
+    document.getElementById("btn-segment-refresh-projects")?.addEventListener("click", () => {
+      loadSegmentProjects().catch(console.error);
+    });
+  }
+  await Promise.all([loadSegmentCandidates(), loadSegmentProjects()]);
+  const pid = document.getElementById("segment-project")?.value;
+  if (pid) await loadSegmentProjectDetail(pid);
+}
+
+async function loadMergeTab() {
+  await loadSegmentProjects();
+}
+
 async function loadSegmentCandidates() {
-  const profile = document.getElementById("compare-profile")?.value;
+  const profile = document.getElementById("chain-profile")?.value;
   const sel = document.getElementById("segment-candidate");
   if (!profile || !sel) return;
   const data = await fetchJson(`/api/candidates?profile=${encodeURIComponent(profile)}`);
@@ -411,7 +594,6 @@ async function loadCompareCandidates() {
   box.innerHTML = "";
   if (!(data.candidates || []).length) {
     box.textContent = "No candidates for this profile.";
-    await loadSegmentCandidates();
     await loadCompareExecutionHint();
     return;
   }
@@ -426,7 +608,6 @@ async function loadCompareCandidates() {
     label.appendChild(document.createTextNode(`${c.label} (~${c.vram_hint_gb} GB)`));
     box.appendChild(label);
   }
-  await loadSegmentCandidates();
   await loadCompareExecutionHint();
 }
 
@@ -685,7 +866,7 @@ document.getElementById("btn-comparison-queue-run").addEventListener("click", as
 
 document.getElementById("btn-segment-run")?.addEventListener("click", async () => {
   const out = document.getElementById("segment-run-out");
-  const profile = document.getElementById("compare-profile")?.value;
+  const profile = document.getElementById("chain-profile")?.value;
   const candidateId = document.getElementById("segment-candidate")?.value;
   const basePrompt = String(document.getElementById("segment-base-prompt")?.value || "").trim();
   const extraRaw = String(document.getElementById("segment-extra-prompts")?.value || "");
@@ -711,6 +892,21 @@ document.getElementById("btn-segment-run")?.addEventListener("click", async () =
       async_job: true,
     };
     if (extraLines.length) body.segment_prompts = extraLines;
+    const projectSel = document.getElementById("segment-project")?.value || "";
+    const slug = String(document.getElementById("segment-project-slug")?.value || "").trim();
+    if (projectSel) {
+      body.project_id = projectSel;
+    } else if (slug) {
+      body.project_id = slug;
+    }
+    const startIdx = shotToIndex(document.getElementById("segment-start-shot")?.value || 1);
+    const throughRaw = document.getElementById("segment-through-shot")?.value;
+    const throughIdx = throughRaw
+      ? shotToIndex(throughRaw)
+      : startIdx;
+    body.start_segment_index = startIdx;
+    body.end_segment_index = throughIdx;
+    body.preserve_after_end = true;
     const data = await fetchJson("/api/film/segment-run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -724,6 +920,60 @@ document.getElementById("btn-segment-run")?.addEventListener("click", async () =
       finalPayload = { job_id: data.job_id, status: job.status, summary: job.result, error: job.error };
     }
     out.textContent = JSON.stringify(finalPayload, null, 2);
+    await loadSegmentProjects();
+    if (finalPayload.summary?.project_id) {
+      const sel = document.getElementById("segment-project");
+      if (sel) {
+        sel.value = finalPayload.summary.project_id;
+        await loadSegmentProjectDetail(finalPayload.summary.project_id);
+      }
+    }
+  } catch (err) {
+    out.textContent = String(err);
+  }
+});
+
+document.getElementById("btn-merge-load-project")?.addEventListener("click", async () => {
+  const out = document.getElementById("merge-out");
+  const pid = document.getElementById("merge-source-project")?.value;
+  if (!pid) {
+    out.textContent = "Select a chain project.";
+    return;
+  }
+  try {
+    const data = await fetchJson(`/api/film/segment-projects/${encodeURIComponent(pid)}`);
+    const paths = (data.summary?.segments || [])
+      .filter((s) => s.ok && s.output_path)
+      .map((s) => s.output_path);
+    document.getElementById("merge-clips").value = paths.join("\n");
+    out.textContent = `Loaded ${paths.length} clip path(s).`;
+  } catch (err) {
+    out.textContent = String(err);
+  }
+});
+
+document.getElementById("btn-merge-run")?.addEventListener("click", async () => {
+  const out = document.getElementById("merge-out");
+  const raw = String(document.getElementById("merge-clips")?.value || "");
+  const clips = raw
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (clips.length < 2) {
+    out.textContent = "Enter at least two clip paths.";
+    return;
+  }
+  out.textContent = "Merging…";
+  try {
+    const body = { clips };
+    const name = String(document.getElementById("merge-output-name")?.value || "").trim();
+    if (name) body.output_name = name;
+    const data = await fetchJson("/api/film/merge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    out.textContent = JSON.stringify(data, null, 2);
   } catch (err) {
     out.textContent = String(err);
   }

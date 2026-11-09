@@ -1,5 +1,5 @@
 #!/bin/bash
-# Move finished Comfy MP4s into Mizzou OneDrive for team sync.
+# Copy finished Comfy MP4s into Mizzou OneDrive for team sync (leave source in place for segment chain).
 # Watch: /opt/ai/ComfyUI/output (includes output/video/ from Workbench prefix).
 # Dest:  ~/OneDrive/IT Capstone/team-output/video
 #
@@ -32,6 +32,6 @@ inotifywait -m -r -e close_write -e moved_to --format '%w%f' "${STAGING_ROOT}" |
     continue
   fi
   base=$(basename "${filepath}")
-  echo "Moving ${base} -> OneDrive..."
-  mv -f "${filepath}" "${DEST}/${base}"
+  echo "Copying ${base} -> OneDrive..."
+  cp -f "${filepath}" "${DEST}/${base}"
 done
