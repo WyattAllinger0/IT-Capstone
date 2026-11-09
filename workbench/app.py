@@ -25,6 +25,7 @@ from film_pipeline.segment_manifest import (
 )
 from film_pipeline.video_merge import MergePathError, merge_clips
 from film_pipeline.segment_manifest import projects_root
+from film_pipeline import chain_scoring
 from film_pipeline.prompting import variant_ids
 from film_pipeline.settings import get_settings
 
@@ -183,6 +184,23 @@ class FilmMergeRequest(BaseModel):
     output_name: Optional[str] = None
 
 
+class ChainRubricSegmentScore(BaseModel):
+    index: int = Field(ge=0)
+    scores: dict[str, float]
+    notes: Optional[str] = None
+
+
+class ChainRubricBatchRequest(BaseModel):
+    project_id: str = Field(min_length=1)
+    reviewer_name: str = Field(min_length=1)
+    segments: list[ChainRubricSegmentScore] = Field(min_length=1)
+
+
+class ChainRubricImportBody(BaseModel):
+    csv_text: str = Field(min_length=1)
+    project_id: Optional[str] = None
+
+
 @app.get("/api/comparison/execution")
 def api_comparison_execution(profile: str) -> dict[str, Any]:
     return {"profile": profile, "execution": comparison_execution_meta(profile)}
@@ -296,6 +314,134 @@ def api_film_merge(body: FilmMergeRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except (ValueError, RuntimeError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/film/chain-results/{project_id}")
+def api_film_chain_results(
+    project_id: str,
+    reviewer_name: Optional[str] = None,
+) -> dict[str, Any]:
+    try:
+        return chain_scoring.build_chain_results(project_id, reviewer_name=reviewer_name)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/film/chain-results/{project_id}/rubric-template.csv")
+def api_film_chain_rubric_template(project_id: str) -> PlainTextResponse:
+    try:
+        body = chain_scoring.export_chain_rubric_wide_csv(
+            project_id, include_scores=False
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return PlainTextResponse(
+        body,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="chain-{project_id}-template.csv"'
+        },
+    )
+
+
+@app.get("/api/film/chain-results/{project_id}/rubric-export.csv")
+def api_film_chain_rubric_export(
+    project_id: str,
+    reviewer_name: str = Query(..., min_length=1),
+) -> PlainTextResponse:
+    try:
+        body = chain_scoring.export_chain_rubric_wide_csv(
+            project_id, reviewer_name=reviewer_name, include_scores=True
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return PlainTextResponse(
+        body,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="chain-{project_id}-scores.csv"'
+        },
+    )
+
+
+@app.post("/api/film/chain-results/rubric-batch")
+def api_film_chain_rubric_batch(body: ChainRubricBatchRequest) -> dict[str, Any]:
+    rubric = reporting.load_rubric_config()
+    allowed = {d["id"] for d in rubric.get("dimensions", []) if d.get("id")}
+    if not allowed:
+        raise HTTPException(status_code=500, detail="Rubric config has no dimensions")
+    try:
+        manifest = load_manifest(body.project_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    reviewer = body.reviewer_name.strip()
+    saved_segments = 0
+
+    def _generation_event_id(index: int) -> str:
+        for s in manifest.get("segments") or []:
+            if isinstance(s, dict) and int(s.get("index", -1)) == index:
+                return str(s.get("generation_event_id") or "")
+        return ""
+
+    settings = get_settings()
+    for seg in body.segments:
+        missing = sorted(allowed - set(seg.scores.keys()))
+        extra = sorted(set(seg.scores.keys()) - allowed)
+        if missing:
+            raise HTTPException(
+                status_code=400,
+                detail=f"segment {seg.index}: missing dimensions {missing}",
+            )
+        if extra:
+            raise HTTPException(
+                status_code=400,
+                detail=f"segment {seg.index}: unknown dimensions {extra}",
+            )
+        notes = (seg.notes or "").strip()
+        gen_id = _generation_event_id(seg.index)
+        for dim in allowed:
+            score = float(seg.scores[dim])
+            if score < 1 or score > 5:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"segment {seg.index}: score for {dim!r} must be 1–5",
+                )
+            csv_row = chain_scoring.rubric_row_dict(
+                project_id=body.project_id,
+                index=seg.index,
+                dimension=dim,
+                score=score,
+                reviewer_name=reviewer,
+                host_profile=settings.film_stack_profile,
+                notes=notes,
+                generation_event_id=gen_id,
+            )
+            reporting.upsert_rubric_row(csv_row)
+            _save_rubric_row(
+                scene_id=csv_row["scene_id"],
+                dimension=dim,
+                score=score,
+                reviewer_name=reviewer,
+                iteration=1,
+                condition=chain_scoring.CHAIN_CONDITION,
+                comparison_event_id=csv_row["comparison_event_id"],
+                notes=notes,
+                upsert=True,
+            )
+        saved_segments += 1
+    return {"ok": True, "saved_segments": saved_segments}
+
+
+@app.post("/api/film/chain-results/rubric-import")
+def api_film_chain_rubric_import(body: ChainRubricImportBody) -> dict[str, Any]:
+    try:
+        stats = chain_scoring.import_chain_rubric_csv(
+            body.csv_text, project_id=body.project_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, **stats}
 
 
 @app.post("/api/comparison/run")

@@ -10,6 +10,10 @@ Install completed: 2026-10-14T20:02:14.229210+00:00
 
 ## Entries
 
+### 2026-11-09 — Chain production scoring
+
+- `chain_scoring.py`; Chain tab spreadsheet + CSV import/export; APIs `chain-results/*`; `generation_event_id` on manifest segments; tests → 116 passed
+
 ### 2026-11-09 — Chain resume + Merge tab
 
 - `segment_run.py`: `start_segment_index` / `end_segment_index`, manifest merge, preserve tail segments, archive on overwrite, `continuity_warnings`; `segment_manifest.py`, `video_merge.py`

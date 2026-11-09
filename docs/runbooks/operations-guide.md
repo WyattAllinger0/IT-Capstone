@@ -72,6 +72,7 @@ The **Chain** tab (top nav, after Compare) builds multi-segment clips (for examp
 - **`master.mp4` is built only when every segment succeeded.** If any segment fails, the manifest's `stitch_error` says why.
 - **Resume:** pick an existing **project**, set **Start shot** / **Through shot** (1-based), mode **Chain**. Indices before start are kept; only `start…through` regenerate. Later shots stay preserved when through &lt; last shot (creative editing). API: `start_segment_index`, `end_segment_index`, `project_id`.
 - **Merge tab:** concat any ordered list of MP4 paths on the host (`POST /api/film/merge`); output under `data/film-projects/merges/`. Use when splicing takes manually after a partial regen.
+- **Production scoring:** Chain tab → **Production scoring** — spreadsheet per shot (five dimensions from [`config/rubric.yaml`](../../config/rubric.yaml)), `condition=chain_production`. Acceptance: no dimension &lt; 3. **Wide CSV** columns: `project_id,shot_number,reviewer_name,narrative,visual,motion,prompt_fidelity,production_ready,notes`. Import/export on Chain tab; same file as Compare rubric: `data/eval/rubric-scores.csv`.
 - Project files live under `data/film-projects/<project_id>/`, which syncs to OneDrive on the Spark.
 
 ### Prompt queue (Compare tab)

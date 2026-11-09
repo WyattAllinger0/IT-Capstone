@@ -152,6 +152,7 @@ Open **http://127.0.0.1:8787** (or your tunneled URL). Use the tabs at the top.
 
 - Confirm **Health** shows Comfy and events as OK (the summary line at the top of the page; click to expand details).
 - Long multi-segment clips are made on the **Chain** tab, not Compare. See [operations-guide.md](../runbooks/operations-guide.md#long-form-segments-chain-tab).
+- **Score production clips** on the Chain tab under **Production scoring**: pick the same project, enter your name, fill all five rubric columns per shot, **Save all scores**. For Excel, **Download CSV template**, fill scores, then **Import CSV**. A shot **passes** when every dimension is **3 or higher**.
 - Pick the **host profile** that matches the machine: **5070** on the PC, **spark** on the DGX.
 - Comfy must stay running; **leave the Workbench tab open** until a batch finishes.
 

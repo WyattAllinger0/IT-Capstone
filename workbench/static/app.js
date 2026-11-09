@@ -501,6 +501,116 @@ async function loadSegmentProjectDetail(projectId) {
   }
   renderSegmentStatusGrid(data.summary);
   updateSegmentReferenceHint();
+  await loadChainScoring(projectId);
+}
+
+let chainRubricDimensions = [];
+
+function chainReviewerName() {
+  return String(document.getElementById("chain-scoring-reviewer")?.value || "").trim();
+}
+
+function renderChainRubricReference(data) {
+  const scaleEl = document.getElementById("chain-rubric-scale");
+  const listEl = document.getElementById("chain-rubric-dimensions");
+  if (!scaleEl || !listEl) return;
+  const scale = data.scale || {};
+  scaleEl.textContent = `Scale: ${scale.min ?? 1}–${scale.max ?? 5} (${scale.label || ""})`;
+  listEl.innerHTML = "";
+  chainRubricDimensions = data.dimensions || [];
+  for (const d of chainRubricDimensions) {
+    const li = document.createElement("li");
+    li.textContent = `${d.label || d.id}: ${d.description || ""}`;
+    listEl.appendChild(li);
+  }
+  const head = document.getElementById("chain-scoring-head");
+  if (!head) return;
+  const dimHeaders = chainRubricDimensions.map((d) => `<th>${d.label || d.id}</th>`).join("");
+  head.innerHTML = `<tr>
+    <th>Shot</th><th>Ok</th>${dimHeaders}<th>Mean</th><th>Pass</th><th>Notes</th>
+  </tr>`;
+}
+
+async function loadChainRubricConfig() {
+  const data = await fetchJson("/api/rubric/config");
+  renderChainRubricReference(data);
+}
+
+function renderChainScoringBody(data) {
+  const tbody = document.getElementById("chain-scoring-body");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+  const segments = data?.segments || [];
+  if (!segments.length) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = '<td colspan="12">Select a project with segments to score.</td>';
+    tbody.appendChild(tr);
+    return;
+  }
+  for (const seg of segments) {
+    const tr = document.createElement("tr");
+    tr.dataset.index = String(seg.index);
+    if (!seg.ok) tr.classList.add("chain-score-row-disabled");
+    const dimCells = chainRubricDimensions
+      .map((d) => {
+        const val = seg.scores?.[d.id];
+        const disabled = seg.ok ? "" : "disabled";
+        return `<td><input type="number" class="chain-score-dim" data-dimension="${d.id}" min="1" max="5" step="0.1" value="${val ?? ""}" ${disabled} /></td>`;
+      })
+      .join("");
+    const passLabel = seg.pass ? "yes" : seg.pass === false && Object.keys(seg.scores || {}).length ? "no" : "—";
+    tr.innerHTML = `
+      <td>${seg.shot_number}</td>
+      <td>${seg.ok ? "yes" : "no"}</td>
+      ${dimCells}
+      <td class="chain-score-mean">${seg.mean ?? "—"}</td>
+      <td class="chain-score-pass">${passLabel}</td>
+      <td><input type="text" class="chain-score-notes" value="" ${seg.ok ? "" : "disabled"} /></td>
+    `;
+    const noteInput = tr.querySelector(".chain-score-notes");
+    if (noteInput) noteInput.value = seg.notes || "";
+    tbody.appendChild(tr);
+  }
+}
+
+async function loadChainScoring(projectId) {
+  if (!projectId) {
+    renderChainScoringBody(null);
+    return;
+  }
+  const reviewer = chainReviewerName();
+  const qs = reviewer ? `?reviewer_name=${encodeURIComponent(reviewer)}` : "";
+  try {
+    const data = await fetchJson(
+      `/api/film/chain-results/${encodeURIComponent(projectId)}${qs}`,
+    );
+    renderChainScoringBody(data);
+  } catch (err) {
+    const out = document.getElementById("chain-scoring-out");
+    if (out) out.textContent = String(err);
+  }
+}
+
+function collectChainScoringPayload(projectId) {
+  const segments = [];
+  for (const tr of document.querySelectorAll("#chain-scoring-body tr[data-index]")) {
+    if (tr.classList.contains("chain-score-row-disabled")) continue;
+    const index = Number(tr.dataset.index);
+    const scores = {};
+    for (const input of tr.querySelectorAll(".chain-score-dim")) {
+      const raw = String(input.value || "").trim();
+      if (!raw) continue;
+      scores[input.dataset.dimension] = Number(raw);
+    }
+    if (!Object.keys(scores).length) continue;
+    const notes = String(tr.querySelector(".chain-score-notes")?.value || "").trim();
+    segments.push({ index, scores, notes: notes || null });
+  }
+  return {
+    project_id: projectId,
+    reviewer_name: chainReviewerName(),
+    segments,
+  };
 }
 
 async function loadSegmentProjects() {
@@ -562,8 +672,92 @@ async function loadChainTab() {
     document.getElementById("btn-segment-refresh-projects")?.addEventListener("click", () => {
       loadSegmentProjects().catch(console.error);
     });
+    const storedReviewer = localStorage.getItem("chain-scoring-reviewer");
+    const revEl = document.getElementById("chain-scoring-reviewer");
+    if (revEl && storedReviewer) revEl.value = storedReviewer;
+    revEl?.addEventListener("change", () => {
+      localStorage.setItem("chain-scoring-reviewer", chainReviewerName());
+      const pid = document.getElementById("segment-project")?.value;
+      if (pid) loadChainScoring(pid).catch(console.error);
+    });
+    document.getElementById("btn-chain-scores-reload")?.addEventListener("click", () => {
+      const pid = document.getElementById("segment-project")?.value;
+      if (!pid) return;
+      loadChainScoring(pid).catch(console.error);
+    });
+    document.getElementById("btn-chain-scores-save")?.addEventListener("click", async () => {
+      const out = document.getElementById("chain-scoring-out");
+      const pid = document.getElementById("segment-project")?.value;
+      const reviewer = chainReviewerName();
+      if (!pid) {
+        out.textContent = "Select a project first.";
+        return;
+      }
+      if (!reviewer) {
+        out.textContent = "Enter reviewer name.";
+        return;
+      }
+      const body = collectChainScoringPayload(pid);
+      if (!body.segments.length) {
+        out.textContent = "Enter at least one dimension score.";
+        return;
+      }
+      const missingDims = body.segments.filter(
+        (s) => s.scores && chainRubricDimensions.some((d) => !(d.id in s.scores)),
+      );
+      if (missingDims.length) {
+        out.textContent = "Each saved row needs all five dimension scores.";
+        return;
+      }
+      try {
+        localStorage.setItem("chain-scoring-reviewer", reviewer);
+        const data = await fetchJson("/api/film/chain-results/rubric-batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        out.textContent = JSON.stringify(data, null, 2);
+        await loadChainScoring(pid);
+      } catch (err) {
+        out.textContent = String(err);
+      }
+    });
+    document.getElementById("btn-chain-scores-template")?.addEventListener("click", () => {
+      const pid = document.getElementById("segment-project")?.value;
+      if (!pid) return;
+      window.location.href = `/api/film/chain-results/${encodeURIComponent(pid)}/rubric-template.csv`;
+    });
+    document.getElementById("btn-chain-scores-export")?.addEventListener("click", () => {
+      const pid = document.getElementById("segment-project")?.value;
+      const reviewer = chainReviewerName();
+      if (!pid || !reviewer) {
+        document.getElementById("chain-scoring-out").textContent =
+          "Select project and reviewer for export.";
+        return;
+      }
+      window.location.href = `/api/film/chain-results/${encodeURIComponent(pid)}/rubric-export.csv?reviewer_name=${encodeURIComponent(reviewer)}`;
+    });
+    document.getElementById("chain-scores-import-file")?.addEventListener("change", async (ev) => {
+      const out = document.getElementById("chain-scoring-out");
+      const file = ev.target.files?.[0];
+      ev.target.value = "";
+      if (!file) return;
+      const pid = document.getElementById("segment-project")?.value || null;
+      const text = await file.text();
+      try {
+        const data = await fetchJson("/api/film/chain-results/rubric-import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ csv_text: text, project_id: pid }),
+        });
+        out.textContent = JSON.stringify(data, null, 2);
+        if (pid) await loadChainScoring(pid);
+      } catch (err) {
+        out.textContent = String(err);
+      }
+    });
   }
-  await Promise.all([loadSegmentCandidates(), loadSegmentProjects()]);
+  await Promise.all([loadSegmentCandidates(), loadSegmentProjects(), loadChainRubricConfig()]);
   const pid = document.getElementById("segment-project")?.value;
   if (pid) await loadSegmentProjectDetail(pid);
 }

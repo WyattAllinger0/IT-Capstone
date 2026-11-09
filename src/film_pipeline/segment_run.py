@@ -368,6 +368,7 @@ def run_segment_batch(
             "output_path_comfy": rel_out,
             "wall_seconds": result.get("wall_seconds"),
             "comfyui_url": result.get("comfyui_url"),
+            "generation_event_id": result.get("event_id"),
             "prompt_text": prompt_entry["text"],
             **chain_meta,
         }
