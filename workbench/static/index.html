@@ -344,6 +344,35 @@
       </table>
       <pre id="segment-run-out"></pre>
     </section>
+    <section class="panel">
+      <h2>Production scoring</h2>
+      <p class="hint">
+        Score each <strong>ok</strong> segment 1–5 on all rubric dimensions
+        (<code>condition=chain_production</code> in <code>data/eval/rubric-scores.csv</code>).
+        Proposal acceptance: <strong>no dimension below 3</strong> on a shot.
+      </p>
+      <p id="chain-rubric-scale" class="hint">Loading rubric…</p>
+      <ul id="chain-rubric-dimensions" class="rubric-dimension-list"></ul>
+      <label>
+        Reviewer name
+        <input type="text" id="chain-scoring-reviewer" required placeholder="Your name" />
+      </label>
+      <div class="actions">
+        <button type="button" id="btn-chain-scores-reload">Reload scores</button>
+        <button type="button" id="btn-chain-scores-save">Save all scores</button>
+        <button type="button" id="btn-chain-scores-template">Download CSV template</button>
+        <button type="button" id="btn-chain-scores-export">Export CSV</button>
+        <label class="file-button">
+          Import CSV
+          <input type="file" id="chain-scores-import-file" accept=".csv,text/csv" hidden />
+        </label>
+      </div>
+      <table class="chain-scoring-table">
+        <thead id="chain-scoring-head"></thead>
+        <tbody id="chain-scoring-body"></tbody>
+      </table>
+      <pre id="chain-scoring-out"></pre>
+    </section>
   </div>
 
   <div id="panel-merge" class="tab-panel" role="tabpanel" hidden>
@@ -404,6 +433,7 @@
       <h2>Results — charts</h2>
       <p class="hint">
         Charts aggregate central events and <code>data/eval/rubric-scores.csv</code>.
+        Chain production scores use <code>condition=chain_production</code> — enter them on the Chain tab.
         With no data, empty states appear below (expected until rubric sessions and runs).
       </p>
       <div class="chart-grid">
