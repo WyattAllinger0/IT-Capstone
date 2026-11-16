@@ -180,7 +180,7 @@ class SegmentRunRequest(BaseModel):
 
 
 class FilmMergeRequest(BaseModel):
-    clips: list[str] = Field(min_length=2)
+    clips: list[str] = Field(min_length=2, max_length=64)
     output_name: Optional[str] = None
 
 
@@ -217,8 +217,20 @@ def api_comfy_pool_health(profile: str) -> dict[str, Any]:
 
 @app.post("/api/film/segment-run")
 def api_film_segment_run(body: SegmentRunRequest) -> dict[str, Any]:
+    import math
+
+    seg_count = max(1, int(math.ceil(body.target_duration_s / body.segment_duration_s)))
+    end_idx = body.end_segment_index if body.end_segment_index is not None else seg_count - 1
     if body.execution_mode not in ("chain", "concurrent"):
         raise HTTPException(status_code=400, detail="execution_mode must be chain or concurrent")
+    if body.execution_mode != "chain" and (
+        body.start_segment_index > 0 or end_idx < seg_count - 1
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="selective segment resume requires execution_mode chain",
+        )
+
     job_id = jobs.create_job(
         kind="segment_run",
         meta={
@@ -227,18 +239,6 @@ def api_film_segment_run(body: SegmentRunRequest) -> dict[str, Any]:
             "execution_mode": body.execution_mode,
         },
     )
-
-    import math
-
-    seg_count = max(1, int(math.ceil(body.target_duration_s / body.segment_duration_s)))
-    end_idx = body.end_segment_index if body.end_segment_index is not None else seg_count - 1
-    if body.execution_mode != "chain" and (
-        body.start_segment_index > 0 or end_idx < seg_count - 1
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="selective segment resume requires execution_mode chain",
-        )
 
     def _execute() -> dict[str, Any]:
         return segment_run.run_segment_batch(
@@ -286,6 +286,8 @@ def api_film_segment_projects_list() -> dict[str, Any]:
 def api_film_segment_project_get(project_id: str) -> dict[str, Any]:
     try:
         manifest = load_manifest(project_id)
+    except SegmentResumeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {

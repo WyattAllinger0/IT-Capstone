@@ -33,7 +33,10 @@ const chartInstances = {};
 
 function setTab(name) {
   document.querySelectorAll(".tab").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tab === name);
+    const active = btn.dataset.tab === name;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+    btn.tabIndex = active ? 0 : -1;
   });
   document.querySelectorAll(".tab-panel").forEach((panel) => {
     const active = panel.id === `panel-${name}`;
@@ -160,18 +163,23 @@ async function loadLedger() {
     const candidate =
       m.model_candidate || extra.model_candidate || e.model || "";
     const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td>${e.recorded_at || e.client_timestamp || ""}</td>
-      <td>${e.event_type || ""}</td>
-      <td>${e.host_profile || ""}</td>
-      <td>${e.tier || ""}</td>
-      <td>${e.total_tokens ?? ""}</td>
-      <td>${e.gpu_seconds != null ? Number(e.gpu_seconds).toFixed(1) : ""}</td>
-      <td>${m.condition || ""}</td>
-      <td>${m.scene_id || ""}</td>
-      <td>${candidate}</td>
-      <td>${m.prompting_variant || ""}</td>
-    `;
+    const cells = [
+      e.recorded_at || e.client_timestamp || "",
+      e.event_type || "",
+      e.host_profile || "",
+      e.tier || "",
+      e.total_tokens ?? "",
+      e.gpu_seconds != null ? Number(e.gpu_seconds).toFixed(1) : "",
+      m.condition || "",
+      m.scene_id || "",
+      candidate,
+      m.prompting_variant || "",
+    ];
+    for (const value of cells) {
+      const td = document.createElement("td");
+      td.textContent = value == null ? "" : String(value);
+      tr.appendChild(td);
+    }
     tbody.appendChild(tr);
   }
 }
@@ -406,6 +414,23 @@ function shotToIndex(shot) {
   return n - 1;
 }
 
+function syncSegmentRangeControls() {
+  const mode = document.getElementById("segment-execution-mode")?.value;
+  const disable = mode !== "chain";
+  for (const id of ["segment-start-shot", "segment-through-shot"]) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = disable;
+  }
+}
+
+function segmentRowErrorText(row) {
+  if (row.error) return String(row.error);
+  const comfyError = row.comfy_error;
+  if (comfyError == null || comfyError === "") return "—";
+  if (typeof comfyError === "object") return JSON.stringify(comfyError).slice(0, 180);
+  return String(comfyError);
+}
+
 function updateSegmentReferenceHint() {
   const hint = document.getElementById("segment-reference-hint");
   const startShot = Number(document.getElementById("segment-start-shot")?.value || 1);
@@ -427,24 +452,47 @@ function updateSegmentReferenceHint() {
 }
 
 function renderSegmentStatusGrid(summary) {
+  const warnEl = document.getElementById("segment-continuity-warning");
+  const warnings = cachedSegmentProjectDetail?.manifest?.continuity_warnings;
+  if (warnEl) {
+    warnEl.textContent =
+      Array.isArray(warnings) && warnings.length
+        ? "Continuity: later shots were kept and were not re-chained to the new clip."
+        : "";
+  }
   const tbody = document.getElementById("segment-status-grid");
   if (!tbody) return;
   tbody.innerHTML = "";
   const rows = summary?.segments || [];
   if (!rows.length) {
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td colspan=\"3\">No project loaded — run a batch or select a project.</td>";
+    const td = document.createElement("td");
+    td.colSpan = 5;
+    td.textContent = "No project loaded — run a batch or select a project.";
+    tr.appendChild(td);
     tbody.appendChild(tr);
     return;
   }
   for (const row of rows) {
     const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td>${row.shot_number ?? row.index + 1}</td>
-      <td>${row.ok ? "yes" : "no"}</td>
-      <td><code>${row.output_path || "—"}</code></td>
-    `;
+    const values = [
+      String(row.shot_number ?? row.index + 1),
+      row.ok ? "yes" : "no",
+      row.comfy_status || "—",
+      segmentRowErrorText(row),
+    ];
+    for (const value of values) {
+      const td = document.createElement("td");
+      td.textContent = value;
+      tr.appendChild(td);
+    }
+    const pathCell = document.createElement("td");
+    const code = document.createElement("code");
+    code.textContent = row.output_path || "—";
+    pathCell.appendChild(code);
+    tr.appendChild(pathCell);
     tr.addEventListener("click", () => {
+      if (document.getElementById("segment-execution-mode")?.value !== "chain") return;
       const shot = row.shot_number ?? row.index + 1;
       const startEl = document.getElementById("segment-start-shot");
       const throughEl = document.getElementById("segment-through-shot");
@@ -459,8 +507,13 @@ function renderSegmentStatusGrid(summary) {
 async function loadSegmentProjectDetail(projectId) {
   if (!projectId) {
     cachedSegmentProjectDetail = null;
+    const startEl = document.getElementById("segment-start-shot");
+    const throughEl = document.getElementById("segment-through-shot");
+    if (startEl) startEl.value = "1";
+    if (throughEl) throughEl.value = "";
     renderSegmentStatusGrid(null);
     updateSegmentReferenceHint();
+    syncSegmentRangeControls();
     return;
   }
   const data = await fetchJson(`/api/film/segment-projects/${encodeURIComponent(projectId)}`);
@@ -501,6 +554,7 @@ async function loadSegmentProjectDetail(projectId) {
   }
   renderSegmentStatusGrid(data.summary);
   updateSegmentReferenceHint();
+  syncSegmentRangeControls();
   await loadChainScoring(projectId);
 }
 
@@ -662,12 +716,7 @@ async function loadChainTab() {
       document.getElementById(id)?.addEventListener("input", updateSegmentReferenceHint);
     }
     document.getElementById("segment-execution-mode")?.addEventListener("change", () => {
-      const mode = document.getElementById("segment-execution-mode")?.value;
-      const disable = mode !== "chain";
-      for (const id of ["segment-start-shot", "segment-through-shot", "segment-project"]) {
-        const el = document.getElementById(id);
-        if (el) el.disabled = disable && id !== "segment-project";
-      }
+      syncSegmentRangeControls();
     });
     document.getElementById("btn-segment-refresh-projects")?.addEventListener("click", () => {
       loadSegmentProjects().catch(console.error);
@@ -760,6 +809,7 @@ async function loadChainTab() {
   await Promise.all([loadSegmentCandidates(), loadSegmentProjects(), loadChainRubricConfig()]);
   const pid = document.getElementById("segment-project")?.value;
   if (pid) await loadSegmentProjectDetail(pid);
+  syncSegmentRangeControls();
 }
 
 async function loadMergeTab() {
@@ -1093,14 +1143,22 @@ document.getElementById("btn-segment-run")?.addEventListener("click", async () =
     } else if (slug) {
       body.project_id = slug;
     }
-    const startIdx = shotToIndex(document.getElementById("segment-start-shot")?.value || 1);
-    const throughRaw = document.getElementById("segment-through-shot")?.value;
-    const throughIdx = throughRaw
-      ? shotToIndex(throughRaw)
-      : startIdx;
-    body.start_segment_index = startIdx;
-    body.end_segment_index = throughIdx;
-    body.preserve_after_end = true;
+    const mode = body.execution_mode || "concurrent";
+    if (mode === "chain" && projectSel) {
+      const startEl = document.getElementById("segment-start-shot");
+      const throughEl = document.getElementById("segment-through-shot");
+      body.start_segment_index = shotToIndex(startEl?.value || 1);
+      const throughRaw = String(throughEl?.value ?? "").trim();
+      if (!throughRaw) {
+        const count = cachedSegmentProjectDetail?.summary?.segment_count;
+        if (typeof count === "number" && count > 0) {
+          body.end_segment_index = count - 1;
+        }
+      } else {
+        body.end_segment_index = shotToIndex(throughRaw);
+      }
+      body.preserve_after_end = true;
+    }
     const data = await fetchJson("/api/film/segment-run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1496,6 +1554,8 @@ document.getElementById("btn-smoke").addEventListener("click", () => {
 document.getElementById("btn-agent").addEventListener("click", () => {
   document.getElementById("condition").value = "agentic";
 }, { capture: true });
+
+setTab("direct");
 
 loadProfiles()
   .then(() => Promise.all([loadHealth(), fillPromptingVariantSelects()]))

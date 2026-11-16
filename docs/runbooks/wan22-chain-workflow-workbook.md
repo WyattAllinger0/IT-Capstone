@@ -484,7 +484,7 @@ pytest tests/test_segment_workflow.py -q
 
 Same as [spark-parallel-deploy.md §8](./spark-parallel-deploy.md#8-long-form-segments-3-segments-smoke):
 
-- **Chain** tab (top nav, right after Compare) → **Host profile: spark** → **Execution mode: Chain** → candidate **wan22_14b** → segment duration **4** s → target **60** s for ~**15** segments (or **12** s for a 3-seg smoke).
+- **Chain** tab (top nav, right after Compare) → **Host profile: spark** → **Execution mode: Chain** → candidate **wan22_14b** → segment duration **4** s → target **60** s for ~**15** segments (or **12** s for a 3-seg smoke). Leave Through shot blank. Do not type the start shot into Through. Concurrent mode does not use those fields.
 - Optional: one line per segment in **per-segment prompts** (line count must equal segment count).
 - **Run segment batch**. Leave the tab open until the job completes.
 
@@ -511,7 +511,7 @@ curl -s -X POST http://127.0.0.1:8787/api/film/segment-run \
   }'
 ```
 
-Outputs: `data/film-projects/<project_id>/manifest.json`, `segments/NNN/comfy_history.json` per segment, per-segment MP4s, and **`master.mp4`** only when every segment succeeded and every file is on disk. The project folder syncs to OneDrive, so these files are readable off the Spark.
+Outputs: `data/film-projects/<project_id>/manifest.json`, `segments/NNN/comfy_history.json` per segment, per-segment MP4s, and **`master.mp4`** only when every segment succeeded and every file is on disk. The project folder stays on the Spark under `data/film-projects/`. It is not copied by `scripts/watch-clips-to-onedrive.sh`.
 
 ---
 

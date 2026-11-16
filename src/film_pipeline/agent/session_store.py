@@ -62,6 +62,14 @@ def _projects_root() -> Path:
 
 
 def _project_dir(project_id: str) -> Path:
+    if (
+        not project_id
+        or project_id in {".", ".."}
+        or "/" in project_id
+        or "\\" in project_id
+        or ".." in project_id
+    ):
+        raise FileNotFoundError(f"Unknown project: {project_id}")
     return _projects_root() / project_id
 
 

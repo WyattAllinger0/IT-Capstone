@@ -248,6 +248,8 @@ Set mode **Chain**, same durations. Segment 1+ uses the I2V workflow from `spark
 
 Chain tab → select project → **Start shot** = **Through shot** = bad shot number (e.g. 11). Requires shot 10 ok on disk for tail extract. Preserves later shots unless you extend **Through shot**.
 
+If you send `segment_prompts`, it must contain one string per segment (20 strings for 80 s / 4 s), not one placeholder. That list replaces the prompts stored on the manifest. If you omit `segment_prompts`, every segment is generated from `base_prompt`. Do not copy a one-element `"..."` example and expect it to run.
+
 ```bash
 curl -s -X POST http://127.0.0.1:8787/api/film/segment-run \
   -H "Content-Type: application/json" \
@@ -255,19 +257,22 @@ curl -s -X POST http://127.0.0.1:8787/api/film/segment-run \
     "profile": "spark",
     "candidate_id": "wan22_14b",
     "execution_mode": "chain",
-    "base_prompt": "Placeholder — use segment_prompts.",
+    "base_prompt": "Placeholder — prompts come from base_prompt when segment_prompts is omitted.",
     "segment_duration_s": 4,
     "target_duration_s": 80,
     "project_id": "YOUR_PROJECT_ID",
     "start_segment_index": 10,
     "end_segment_index": 10,
     "preserve_after_end": true,
-    "segment_prompts": ["..."],
     "async_job": false
   }'
 ```
 
-List projects: `GET /api/film/segment-projects` · Detail: `GET /api/film/segment-projects/{id}`
+`segment_prompts` is omitted on purpose. A one-element list does not match a 20-segment run.
+
+- `GET /api/film/segment-projects` returns `{ "projects": [ ... ] }`.
+- `GET /api/film/segment-projects/{id}` returns the manifest and a summary (`ok_count`, `segment_count`, `next_suggested_start`, per-shot `ok` / `output_path` / `comfy_status` / `error`). Unknown id is 404. An id containing `..` is 400.
+- `POST /api/film/merge` body is `{ "clips": ["path", "path"], "output_name": "cut.mp4" }`. Missing ffmpeg is 503.
 
 ### Merge clips (no Comfy)
 

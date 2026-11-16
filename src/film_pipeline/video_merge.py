@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import uuid
 from pathlib import Path
 
 from film_pipeline.comfy_client import resolve_comfy_output_path
@@ -55,34 +56,42 @@ def merge_clips(clip_paths: list[str], output_path: Path) -> dict[str, object]:
     }
 
 
+def _concat_line(path: Path) -> str:
+    text = str(path.resolve()).replace("'", "'\\''")
+    return f"file '{text}'"
+
+
 def concat_videos(segment_paths: list[Path], output_path: Path) -> None:
     """Concatenate video files in order using ffmpeg concat demuxer (-c copy)."""
     if not segment_paths:
         raise ValueError("No clips to concatenate")
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    list_file = output_path.parent / "concat_list.txt"
     missing = [str(p) for p in segment_paths if not p.is_file()]
     if missing:
         raise FileNotFoundError(f"Clip files missing for concat: {missing}")
-    lines = [f"file '{p.resolve()}'" for p in segment_paths]
-    list_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    result = subprocess.run(
-        [
-            "ffmpeg",
-            "-y",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            str(list_file),
-            "-c",
-            "copy",
-            str(output_path),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"ffmpeg concat failed: {result.stderr or result.stdout}")
+    list_file = output_path.with_name(f".{output_path.stem}.{uuid.uuid4().hex}.concat.txt")
+    try:
+        lines = [_concat_line(p) for p in segment_paths]
+        list_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        result = subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(list_file),
+                "-c",
+                "copy",
+                str(output_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"ffmpeg concat failed: {result.stderr or result.stdout}")
+    finally:
+        list_file.unlink(missing_ok=True)

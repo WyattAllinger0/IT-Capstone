@@ -28,6 +28,7 @@ def manifest_path(project_id: str) -> Path:
 
 
 def load_manifest(project_id: str) -> dict[str, Any]:
+    validate_project_id_slug(project_id)
     path = manifest_path(project_id)
     if not path.is_file():
         raise FileNotFoundError(f"Unknown segment project: {project_id}")
@@ -94,6 +95,10 @@ def manifest_segment_summary(manifest: dict[str, Any]) -> dict[str, Any]:
                 next_suggested = i
             elif i > next_suggested and ok_count == i:
                 pass
+        comfy_error = row.get("comfy_error")
+        error = row.get("error")
+        if not error and isinstance(comfy_error, str):
+            error = comfy_error
         rows.append(
             {
                 "index": i,
@@ -101,7 +106,8 @@ def manifest_segment_summary(manifest: dict[str, Any]) -> dict[str, Any]:
                 "ok": ok,
                 "output_path": row.get("output_path"),
                 "comfy_status": row.get("comfy_status"),
-                "error": row.get("error"),
+                "error": error,
+                "comfy_error": comfy_error,
             }
         )
     for i, row in enumerate(rows):
@@ -226,10 +232,10 @@ def continuity_warnings(
     preserve_after_end: bool,
 ) -> list[dict[str, Any]]:
     warnings: list[dict[str, Any]] = []
-    if preserve_after_end and end < segment_count - 1 and end == start:
+    if preserve_after_end and end < segment_count - 1:
         warnings.append(
             {
-                "between": [start, start + 1],
+                "between": [end, end + 1],
                 "type": "preserved_tail_not_rechained",
             }
         )

@@ -194,3 +194,82 @@ def test_stitch_segments_refuses_missing_file(tmp_path: Path) -> None:
     present.write_bytes(b"v")
     with pytest.raises(FileNotFoundError):
         segment_run.stitch_segments([present, tmp_path / "missing.mp4"], tmp_path / "master.mp4")
+
+
+def test_stitch_ok_row_without_output_path_sets_error(monkeypatch, _segment_env: Path) -> None:
+    pid = "stitch-gap"
+    project_dir = _segment_env / pid
+    project_dir.mkdir()
+    new_clip = _segment_env / "new.mp4"
+    new_clip.write_bytes(b"v")
+    kept = _segment_env / "kept.mp4"
+    kept.write_bytes(b"v")
+    manifest = {
+        "project_id": pid,
+        "profile": "spark",
+        "candidate_id": "wan22_14b",
+        "segment_count": 2,
+        "segments": [
+            {"index": 0, "ok": False, "output_path": None},
+            {"index": 1, "ok": True, "output_path": "video/seg_001.mp4"},
+        ],
+    }
+    (project_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    def fake_gen(*_a, **_k):
+        return {
+            "prompt_id": "p0",
+            "output_path": str(new_clip),
+            "history": {},
+            "wall_seconds": 1.0,
+            "comfyui_url": "http://127.0.0.1:8188",
+        }
+
+    def resolve(raw):
+        if raw == "video/seg_001.mp4":
+            return kept
+        path = Path(str(raw))
+        return path if path.is_file() else None
+
+    monkeypatch.setattr(segment_run.comfy_client, "generate_for_candidate_with_workflow", fake_gen)
+    monkeypatch.setattr(segment_run, "resolve_comfy_output_path", resolve)
+    monkeypatch.setattr(segment_run, "stitch_segments", lambda *_a, **_k: None)
+    summary = segment_run.run_segment_batch(
+        profile="spark",
+        candidate_id="wan22_14b",
+        execution_mode="chain",
+        base_prompt="shot",
+        target_duration_s=8,
+        segment_duration_s=4,
+        project_id=pid,
+        stitch=True,
+        start_segment_index=0,
+        end_segment_index=0,
+    )
+    assert summary["stitch_error"] is None or "segment files missing" not in summary["stitch_error"]
+
+    gap = {
+        "project_id": pid,
+        "profile": "spark",
+        "candidate_id": "wan22_14b",
+        "segment_count": 2,
+        "segments": [
+            {"index": 0, "ok": False, "output_path": None},
+            {"index": 1, "ok": True},
+        ],
+    }
+    (project_dir / "manifest.json").write_text(json.dumps(gap), encoding="utf-8")
+    summary = segment_run.run_segment_batch(
+        profile="spark",
+        candidate_id="wan22_14b",
+        execution_mode="chain",
+        base_prompt="shot",
+        target_duration_s=8,
+        segment_duration_s=4,
+        project_id=pid,
+        stitch=True,
+        start_segment_index=0,
+        end_segment_index=0,
+    )
+    assert isinstance(summary["stitch_error"], str)
+    assert "missing" in summary["stitch_error"]

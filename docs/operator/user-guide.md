@@ -2,7 +2,9 @@
 
 Step-by-step instructions for starting the stack, preparing ComfyUI workflows, and generating clips from the Workbench. No coding required for day-to-day use.
 
-**Technical runbooks (install, VPN, SSH):** [operations-guide.md](../runbooks/operations-guide.md) · [DGX Spark Phase 1](../runbooks/dgx-spark-phase1.md)
+**Main day-to-day work:** open the **Chain** tab on Spark to build long clips from short segments, fix individual shots, score them, and stitch `master.mp4`.
+
+**Technical runbooks (install, VPN, SSH, parallel Comfy):** [operations-guide.md](../runbooks/operations-guide.md) · [DGX Spark Phase 1](../runbooks/dgx-spark-phase1.md) · [Wan chain workflow workbook](../runbooks/wan22-chain-workflow-workbook.md)
 
 ---
 
@@ -112,6 +114,7 @@ Use **one consistent recipe per machine (across models)** so comparisons are fai
 | Wan 2.1 (5070) | `workflows/wan21/t2v_13b_smoke.json` |
 | Wan 2.2 5B (5070) | `workflows/wan22/ti2v_5b_smoke.json` |
 | Wan 2.2 14B (Spark) | `workflows/wan22/t2v_14b_production.json` |
+| Wan 2.2 14B I2V (Chain, segments 2+) | `workflows/wan22/i2v_14b_chain.json` or `i2v_14b_fmlf_chain.json` (see chain workbook) |
 | LTX 2.3 (Spark) | `workflows/ltx23/t2v_smoke.json` |
 | Hunyuan (Spark) | `workflows/hunyuan/t2v_smoke.json` |
 
@@ -140,20 +143,143 @@ Use **one consistent recipe per machine (across models)** so comparisons are fai
 | 5070 | `C:\AI\film-models\output\video\` |
 | Spark | `/opt/ai/film-models/output/video/` |
 
-Workbench batch runs name files like `wan22_midterm_0.mp4` (model + prompt set + index). Copy finished clips to the team **OneDrive** folder `IT Capstone/team-output/video/` when sharing with the class. Clips will automatically move there on the Spark.
+Workbench **Compare** runs name files like `wan22_midterm_0.mp4` under Comfy `output/video/`. **Chain** projects live under `data/film-projects/<project_id>/` on the Spark (segment MP4s + `master.mp4`). Finished Compare clips are copied to the team OneDrive folder `IT Capstone/team-output/video/` on the Spark via `scripts/watch-clips-to-onedrive.sh` (chain project folders are not synced by that script).
 
 ---
 
-## 3. Generate clips in the Workbench
+## 3. Chain tab — long-form clips (main workflow)
 
-Open **http://127.0.0.1:8787** (or your tunneled URL). Use the tabs at the top.
+Use this tab on the **DGX Spark** to turn a story prompt into a full-length video built from many short **shots** (segments). Each shot is about **4 seconds**; you choose a **target** length (for example **60 seconds** → **15 shots**).
 
-### Before any batch run
+Open **http://127.0.0.1:8787** → click **Chain** in the top navigation (after **Compare**).
 
-- Confirm **Health** shows Comfy and events as OK (the summary line at the top of the page; click to expand details).
-- Long multi-segment clips are made on the **Chain** tab, not Compare. See [operations-guide.md](../runbooks/operations-guide.md#long-form-segments-chain-tab).
-- **Score production clips** on the Chain tab under **Production scoring**: pick the same project, enter your name, fill all five rubric columns per shot, **Save all scores**. For Excel, **Download CSV template**, fill scores, then **Import CSV**. A shot **passes** when every dimension is **3 or higher**.
-- Pick the **host profile** that matches the machine: **5070** on the PC, **spark** on the DGX.
+### What Chain mode does (plain language)
+
+| Mode | When to use it | What happens |
+|------|----------------|----------------|
+| **Chain** | Final production; shots must connect smoothly | **Shot 1** is made from text only (T2V). **Shot 2+** use image-to-video (I2V) conditioned on the **last ~1 second (24 frames)** of the previous shot so motion continues. When **every** shot succeeds, the Workbench stitches **`master.mp4`**. |
+| **Concurrent** | Faster first drafts; continuity between shots is not automatic | Every shot is generated **at the same time** (as many parallel Comfy workers as the lab configured). Good for timing tests; use **Chain** when you care about shot-to-shot flow. |
+
+**Important:** In **Concurrent** mode, **Start shot** and **Through shot** are ignored — the run always covers all shots for the target length. **Resume one shot** only works in **Chain** mode.
+
+### Before you run
+
+1. **Health** at the top of the page should show Comfy and the events store as OK.
+2. **ComfyUI** must stay running on Spark the whole time (runs can take many hours).
+3. **Leave the Chain browser tab open** until the status area at the bottom stops updating and the job finishes.
+4. On Spark, use **Host profile** **spark** and candidate **wan22_14b** unless the team assigns another model.
+5. Chain needs the **T2V** and **I2V** workflow exports on the Spark repo (see section 2 and the [chain workflow workbook](../runbooks/wan22-chain-workflow-workbook.md)).
+
+### Fields on the Chain tab (top panel)
+
+| Field | What to enter |
+|-------|----------------|
+| **Host profile** | **spark** on the DGX (independent of the Compare tab). |
+| **Project** | **— New run —** for a brand-new story, or pick an existing project to continue or fix shots. |
+| **New project id** | Optional short name (e.g. `pip-story`) when starting new; otherwise the system picks an id. |
+| **Start shot #** | **Chain only.** First shot to (re)generate, counting from **1**. Use **1** for a full new run. |
+| **Through shot #** | **Chain only.** Last shot to regenerate. **Leave blank** to run through the **last shot** of the project. Blank does **not** mean “only one shot.” |
+| **Execution mode** | **Chain** (production) or **Concurrent** (parallel draft). |
+| **Candidate** | Usually **Wan 2.2 T2V 14B** (`wan22_14b`). |
+| **Base prompt** | Overall description of the video (required unless you fill per-segment prompts). |
+| **Optional: one prompt per segment** | One line per shot; line 1 = shot 1, line 2 = shot 2, etc. Overrides **Base prompt** for those shots. |
+| **Segment duration (s)** | Length of each shot in seconds (default **4**). |
+| **Target duration (s)** | Total video length you want (default **60**). The Workbench divides this by segment length to get the shot count. |
+| **Base seed** | Starting random seed (default **101**); later shots use related seeds automatically. |
+
+Under **Start shot**, the **Reference** hint tells you whether the prior shot exists and is OK on disk — required when resuming shot 2 or later in **Chain** mode.
+
+### Step-by-step: new long-form clip (Chain mode)
+
+1. Open the **Chain** tab.
+2. Set **Host profile** to **spark**.
+3. Leave **Project** on **— New run —**. Optionally type a **New project id**.
+4. Set **Execution mode** to **Chain**.
+5. Leave **Start shot** at **1** and **Through shot** **blank**.
+6. Choose **Candidate** **wan22_14b**.
+7. Enter a **Base prompt** (and/or one line per shot in the optional box).
+8. Confirm **Segment duration** and **Target duration** (e.g. 4 s × 60 s → 15 shots).
+9. Click **Run segment batch**.
+10. Watch **Segment status** — each row is a shot: **Ok** = yes/no, **Status** = Comfy state, **Error** if something failed, **Path** = where the MP4 lives on the server.
+11. When the job completes, read the JSON in the status box at the bottom. If every shot is OK, find **`master.mp4`** in the project folder: `data/film-projects/<project_id>/` on the Spark.
+
+**Planning math:** shot count ≈ **target duration ÷ segment duration** (e.g. 60 ÷ 4 = **15 shots**). Long runs are normal — use **tmux** on the Spark so SSH disconnect does not kill the Workbench.
+
+### Step-by-step: fix one bad shot (Chain resume)
+
+Use this when most shots are **Ok** but one middle shot needs a new prompt or failed.
+
+1. **Project** → select the existing project (**Refresh projects** if you do not see it).
+2. Set **Execution mode** to **Chain** (required).
+3. Set **Start shot #** and **Through shot #** to the shot you want to redo (same number for a single shot). **Tip:** click that row in **Segment status** — the form fills Start and Through for you.
+4. Check the **Reference** line: shot **N** needs shot **N−1** marked **Ok** with a file on disk.
+5. Adjust the prompt (base or the matching line in per-segment prompts).
+6. Click **Run segment batch** again.
+
+Only shots in the **Start…Through** range are regenerated. Shots **after Through** stay as they were (the UI may show a **continuity** note if later shots were not re-linked to your new clip — expected when Through is not the last shot).
+
+**After a partial fix:** if `master.mp4` did not rebuild automatically, open the **Merge** tab, choose **Load from chain project**, pick the project, **Load OK segments (in order)**, then **Merge clips** to build a combined file under `data/film-projects/merges/`.
+
+### Step-by-step: concurrent draft (optional)
+
+1. Same as a new run, but set **Execution mode** to **Concurrent**.
+2. **Start shot** / **Through shot** gray out — ignore them.
+3. **Run segment batch**. All shots queue in parallel (subject to GPU pool limits).
+4. Review each shot in **Segment status**. Switch to **Chain** mode later if you need true shot-to-shot conditioning on a rerun.
+
+### Where project files live
+
+| Item | Location (on the Spark) |
+|------|-------------------------|
+| Project root | `data/film-projects/<project_id>/` |
+| Each shot | `segments/000/`, `segments/001/`, … (numbered folders with MP4 + `comfy_history.json`) |
+| Run summary | `manifest.json` (status per shot, stitch errors, prompts) |
+| Full stitch | `master.mp4` in the project folder — **only if every shot succeeded** |
+
+If any shot fails, **`master.mp4` is not updated**; read **Error** on that row and `stitch_error` in the manifest. Comfy’s short error text is also stored per segment.
+
+### Production scoring (same Chain tab, scroll down)
+
+Score each **ok** shot for capstone rubric (**condition = chain_production**).
+
+1. Select the same **Project** (scores load with the project).
+2. Read the five **rubric dimensions** listed above the table (1–5 scale).
+3. Enter **Reviewer name** (your name).
+4. For each **ok** shot row, fill all five score columns and optional **Notes**.
+5. Click **Save all scores**.
+
+**Pass rule for production:** every dimension must be **3 or higher** on a shot (nothing below 3).
+
+**Spreadsheet workflow:**
+
+1. **Download CSV template** → fill in Excel/Sheets → **Import CSV**.
+2. Or **Export CSV** after scoring to share with the team.
+
+Scores are stored in the same file Compare uses: `data/eval/rubric-scores.csv`. **Results** charts update after scores exist.
+
+### Chain tab quick troubleshooting
+
+| Problem | What to do |
+|---------|------------|
+| Job fails immediately | Comfy down; wrong profile; missing T2V/I2V workflow JSON on Spark |
+| Shot 2+ fails on resume | Prior shot not **Ok** or MP4 missing — fix or regenerate shot N−1 first |
+| No `master.mp4` | At least one shot not **Ok** — fix failed shots or use **Merge** for ok segments only |
+| “Reference: … not ok” | Complete or rerun the previous shot before chaining |
+| Resume ignored | Execution mode must be **Chain**, and **Project** must be an existing id (not New run) |
+| Tab closed mid-run | Job may still run on the server; reopen Workbench, select **Project**, **Refresh projects**, check **Segment status** |
+
+Detail for operators and parallel Comfy: [operations-guide.md](../runbooks/operations-guide.md#long-form-segments-chain-tab).
+
+---
+
+## 4. Other Workbench tabs (secondary)
+
+Use these when Chain is not the goal.
+
+### Before any run
+
+- Confirm **Health** shows Comfy and events as OK.
+- **Host profile** must match the machine: **5070** on the PC, **spark** on the DGX.
 - Comfy must stay running; **leave the Workbench tab open** until a batch finishes.
 
 ### A. Single clip (quick test) — **Direct** tab
@@ -169,7 +295,7 @@ Use this to try one prompt without a full model comparison.
 
 **Plan + clip** uses Ollama and is optional; it needs Ollama running and is separate from Phase 1 **Compare** batches.
 
-### B. Capstone model comparison (main path) — **Compare** tab
+### B. Model comparison batch — **Compare** tab
 
 This runs many clips automatically: each selected **model** × each prompt in a **prompt set**.
 
@@ -192,12 +318,12 @@ This runs many clips automatically: each selected **model** × each prompt in a 
 - **5070 + midterm + wan21 & wan22** → 6 clips.
 - **spark + midterm + ltx23, hunyuan, wan22_14b** → 9 clips.
 
-### C. Your own prompt list — **Compare** → **Prompt queue (This will be our main work path for the time being)**
+### C. Short standalone clips — **Compare** → **Prompt queue**
 
 1. Scroll to **Prompt queue (custom batch)** on the **Compare** tab.
 2. Enter **one prompt per line**. (Be careful about newlines, every break/newline is a new prompt. If a prompt rolls onto the next line due to length, that is fine)
 3. Set **Iterations per prompt** (how many takes; seeds count up from **Base seed**).
-4. Select **Candidates** above (same checkboxes as **Run comparison**). (Use Wan or HunYuan for production, LTX for audio)
+4. Select **Candidates** above (same checkboxes as **Run comparison**). (Wan or Hunyuan for picture; LTX when you need audio.)
 5. Click **Run prompt queue** and keep the tab open until done.
 
 Each iteration is a **full new** Comfy job (not a refinement of the previous video).
@@ -210,15 +336,20 @@ Each iteration is a **full new** Comfy job (not a refinement of the previous vid
 4. Enter all **five** rubric dimensions and your **Reviewer name**.
 5. Click **Save all scores**.
 
-### E. Multi-scene story (optional) — **Film** tab
+### E. Manual splice — **Merge** tab
 
-Requires Ollama. Flow: **Create project** → **Plan** → **Approve plan** → for each scene click **Generate** → **Evaluate** → **Accept** or **Retry**. Clips still come from Comfy via the workflows in `workflows/`.
+Concatenate MP4s that already exist on the Spark (paths under the repo, `data/film-projects/`, or Comfy output). **Load from chain project** → **Load OK segments (in order)** is the usual path after a partial Chain regen. Requires **ffmpeg** on the server.
+
+### F. Multi-scene story (optional) — **Film** tab
+
+Requires Ollama. Flow: **Create project** → **Plan** → **Approve plan** → per-scene **Generate** → **Evaluate** → **Accept** or **Retry**. Separate from Chain long-form projects.
 
 ### If something fails
 
 | Problem | What to check |
 |---------|----------------|
-| Compare fails immediately | Comfy not running; wrong profile; workflow file missing or still a placeholder |
+| Chain / Compare fails immediately | Comfy not running; wrong profile; workflow file missing or still a placeholder |
+| Chain shot 2+ fails | Prior segment MP4 missing; I2V workflow not exported — see chain workbook |
 | Health shows events error | Events window not running; restart Events and Workbench after changing `.env` |
 | No video file | Comfy **Run** works manually first; re-export **API Format**; check `output/video` |
 | Empty VRAM column | Normal if `nvidia-smi` is not installed on that host |

@@ -15,7 +15,8 @@
 
 ## P1 journeys
 
-_(none yet)_
+- id: J-P1-WB-005 | name: Chain new run and chain resume | roles: operator | automated: pytest | tests: tests/test_segment_resume.py, tests/test_segment_failure.py, tests/test_segment_run.py | sunny: full run omits end index; resume one shot keeps the tail | rainy: concurrent partial range → 400 and create_job not called; bad slug .. → 400; reference shot not ok → resume error
+- id: J-P1-WB-006 | name: Merge | roles: operator | automated: pytest | tests: tests/test_video_merge.py | sunny: two in-repo clips concat when ffmpeg exists | rainy: path outside allowed roots → MergePathError; bad output_name → 400; ffmpeg missing → 503
 
 ## Coverage policy
 

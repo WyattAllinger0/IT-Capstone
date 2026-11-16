@@ -121,3 +121,73 @@ def test_segment_run_endpoint() -> None:
         )
     assert resp.status_code == 200
     assert resp.json()["status"] == "completed"
+
+
+def test_concurrent_partial_range_does_not_create_job() -> None:
+    from fastapi.testclient import TestClient
+
+    from workbench.app import app
+
+    client = TestClient(app)
+    with patch("workbench.app.jobs.create_job") as mock_job:
+        resp = client.post(
+            "/api/film/segment-run",
+            json={
+                "profile": "spark",
+                "candidate_id": "wan22_14b",
+                "base_prompt": "A neon market.",
+                "execution_mode": "concurrent",
+                "segment_duration_s": 4,
+                "target_duration_s": 12,
+                "end_segment_index": 0,
+                "async_job": False,
+            },
+        )
+    assert resp.status_code == 400
+    assert "chain" in resp.json()["detail"]
+    mock_job.assert_not_called()
+
+
+def test_omitted_segment_range_is_full_run() -> None:
+    from fastapi.testclient import TestClient
+
+    from workbench.app import app
+
+    client = TestClient(app)
+    with patch("workbench.app.segment_run.run_segment_batch") as mock_run:
+        mock_run.return_value = {"totals": {"attempted": 1, "ok": 1}, "project_id": "p1"}
+        resp = client.post(
+            "/api/film/segment-run",
+            json={
+                "profile": "spark",
+                "candidate_id": "wan22_14b",
+                "base_prompt": "A neon market.",
+                "execution_mode": "concurrent",
+                "segment_duration_s": 4,
+                "target_duration_s": 12,
+                "async_job": False,
+            },
+        )
+    assert resp.status_code == 200
+    assert mock_run.call_args.kwargs["start_segment_index"] == 0
+    assert mock_run.call_args.kwargs["end_segment_index"] is None
+
+
+def test_stitch_paths_resolve_relative_and_missing_key(tmp_path: Path, monkeypatch) -> None:
+    real = tmp_path / "seg_000.mp4"
+    real.write_bytes(b"v")
+
+    def resolve(raw):
+        if raw == "video/seg_000.mp4":
+            return real
+        return None
+
+    monkeypatch.setattr(segment_run, "resolve_comfy_output_path", resolve)
+    paths, missing = segment_run.collect_segment_stitch_paths(
+        [
+            {"index": 0, "ok": True, "output_path": "video/seg_000.mp4"},
+            {"index": 1, "ok": True},
+        ]
+    )
+    assert paths == [real]
+    assert any("1" in item for item in missing)
