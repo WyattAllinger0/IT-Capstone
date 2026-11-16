@@ -117,3 +117,234 @@ def test_list_segment_projects_api() -> None:
         resp = client.get("/api/film/segment-projects")
     assert resp.status_code == 200
     assert resp.json()["projects"][0]["project_id"] == "p1"
+
+
+def _resume_manifest(**overrides: object) -> dict:
+    manifest: dict = {
+        "project_id": "pip-story",
+        "profile": "spark",
+        "candidate_id": "wan22_14b",
+        "segment_count": 5,
+        "segments": [
+            {"index": i, "ok": True, "output_path": f"/tmp/seg_{i}.mp4"} for i in range(5)
+        ],
+    }
+    manifest.update(overrides)
+    return manifest
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        (
+            {"start_segment_index": 3, "end_segment_index": 1},
+            "start_segment_index",
+        ),
+        (
+            {"start_segment_index": 0, "end_segment_index": 5, "segment_count": 5},
+            "segment_count",
+        ),
+        (
+            {
+                "start_segment_index": 1,
+                "end_segment_index": 1,
+                "existing_manifest": None,
+            },
+            "existing project",
+        ),
+        (
+            {
+                "segment_count": 5,
+                "end_segment_index": 4,
+                "existing_manifest": _resume_manifest(segment_count=4),
+            },
+            "segment_count must match",
+        ),
+        (
+            {"profile": "5070"},
+            "profile",
+        ),
+        (
+            {"candidate_id": "other"},
+            "candidate_id",
+        ),
+        (
+            {
+                "start_segment_index": 2,
+                "end_segment_index": 2,
+                "existing_manifest": _resume_manifest(
+                    segments=[
+                        {"index": 0, "ok": True, "output_path": "/tmp/a.mp4"},
+                        {"index": 1, "ok": False, "output_path": None},
+                        {"index": 2, "ok": True, "output_path": "/tmp/c.mp4"},
+                        {"index": 3, "ok": True, "output_path": "/tmp/d.mp4"},
+                        {"index": 4, "ok": True, "output_path": "/tmp/e.mp4"},
+                    ]
+                ),
+            },
+            "reference segment",
+        ),
+        (
+            {
+                "start_segment_index": 0,
+                "end_segment_index": 0,
+                "segment_count": 3,
+                "preserve_after_end": True,
+                "existing_manifest": _resume_manifest(
+                    segment_count=3,
+                    segments=[
+                        {"index": 0, "ok": True, "output_path": "/tmp/a.mp4"},
+                        {"index": 1, "ok": False, "output_path": None},
+                        {"index": 2, "ok": True, "output_path": "/tmp/c.mp4"},
+                    ],
+                ),
+            },
+            "cannot preserve",
+        ),
+    ],
+)
+def test_validate_resume_rejects_branch(overrides: dict, message: str) -> None:
+    kwargs = {
+        "execution_mode": "chain",
+        "start_segment_index": 0,
+        "end_segment_index": 4,
+        "segment_count": 5,
+        "preserve_after_end": True,
+        "existing_manifest": _resume_manifest(),
+        "profile": "spark",
+        "candidate_id": "wan22_14b",
+    }
+    kwargs.update(overrides)
+    with pytest.raises(SegmentResumeError, match=message):
+        validate_resume_params(**kwargs)
+
+
+def test_validate_project_id_slug_rejects_dotdot() -> None:
+    from film_pipeline.segment_manifest import validate_project_id_slug
+
+    with pytest.raises(SegmentResumeError):
+        validate_project_id_slug("..")
+    validate_project_id_slug("pip-story")
+
+
+def test_load_manifest_and_get_reject_dotdot(monkeypatch, tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from film_pipeline import segment_manifest
+    from film_pipeline.segment_manifest import load_manifest
+    from workbench.app import app
+
+    secret = "SECRET_PARENT_MANIFEST_DO_NOT_LEAK"
+    projects = tmp_path / "projects"
+    projects.mkdir()
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"secret": secret, "project_id": "escaped", "segments": []}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(segment_manifest, "projects_root", lambda: projects)
+    with pytest.raises(SegmentResumeError):
+        load_manifest("..")
+
+    # httpx collapses a raw ".." segment before the app sees it. Call ASGI with that path.
+    import asyncio
+
+    messages: list[dict] = []
+    path = "/api/film/segment-projects/.."
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        messages.append(message)
+
+    asyncio.run(
+        app(
+            {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "GET",
+                "scheme": "http",
+                "path": path,
+                "raw_path": path.encode(),
+                "query_string": b"",
+                "headers": [(b"host", b"test")],
+                "client": ("127.0.0.1", 123),
+                "server": ("test", 80),
+            },
+            receive,
+            send,
+        )
+    )
+    status = next(m["status"] for m in messages if m["type"] == "http.response.start")
+    body = b"".join(m.get("body", b"") for m in messages if m["type"] == "http.response.body")
+    assert status == 400
+    assert secret not in body.decode()
+    encoded = TestClient(app).get("/api/film/segment-projects/%2E%2E")
+    assert encoded.status_code == 400
+    assert secret not in encoded.text
+
+
+def test_failed_retry_keeps_prior_clip(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(segment_run, "_projects_root", lambda: tmp_path)
+    monkeypatch.setattr(segment_run.comfy_client, "ping", lambda *a, **k: True)
+    wf = repo_root() / "workflows/wan22/ti2v_5b_smoke.json"
+    monkeypatch.setattr(segment_run, "workflow_path_for_candidate", lambda _cid: wf)
+    monkeypatch.setattr(segment_run, "chain_i2v_workflow_path_for_profile", lambda _p: wf)
+    def fake_tail(_src, dest, **_k):
+        Path(dest).write_bytes(b"t")
+
+    monkeypatch.setattr(segment_run, "extract_tail_clip", fake_tail)
+
+    pid = "retry-keep"
+    project_dir = tmp_path / pid
+    project_dir.mkdir()
+    prev = tmp_path / "prev.mp4"
+    prev.write_bytes(b"v")
+    manifest = {
+        "project_id": pid,
+        "profile": "spark",
+        "candidate_id": "wan22_14b",
+        "segment_count": 2,
+        "segments": [
+            {"index": 0, "ok": True, "output_path": str(prev)},
+            {"index": 1, "ok": True, "output_path": str(prev)},
+        ],
+    }
+    (project_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    def boom(*_a, **_k):
+        raise RuntimeError("retry exploded")
+
+    monkeypatch.setattr(segment_run.comfy_client, "generate_for_candidate_with_workflow", boom)
+    summary = segment_run.run_segment_batch(
+        profile="spark",
+        candidate_id="wan22_14b",
+        execution_mode="chain",
+        base_prompt="test",
+        target_duration_s=8,
+        segment_duration_s=4,
+        project_id=pid,
+        stitch=False,
+        start_segment_index=1,
+        end_segment_index=1,
+    )
+    segment = summary["segments"][1]
+    assert segment["ok"] is True
+    assert segment["output_path"] == str(prev)
+    assert segment["retry_failed"] is True
+    assert "retry exploded" in segment["retry_error"]
+
+
+def test_project_dir_rejects_dotdot(tmp_path: Path, monkeypatch) -> None:
+    from film_pipeline.agent import session_store
+
+    monkeypatch.setattr(session_store, "_projects_root", lambda: tmp_path)
+    with pytest.raises(FileNotFoundError):
+        session_store._project_dir("..")
+    with pytest.raises(FileNotFoundError):
+        session_store._project_dir("")
+    with pytest.raises(FileNotFoundError):
+        session_store._project_dir("a/b")
+    project_id = "123e4567-e89b-12d3-a456-426614174000"
+    assert session_store._project_dir(project_id) == tmp_path / project_id

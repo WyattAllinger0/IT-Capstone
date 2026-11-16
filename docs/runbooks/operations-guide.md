@@ -68,12 +68,12 @@ The **Chain** tab (top nav, after Compare) builds multi-segment clips (for examp
 
 - **Host profile** is chosen on the Chain tab itself. It is independent of the Compare tab.
 - **Execution mode**: **Chain** runs segment 0 as T2V and each later segment as I2V from the prior segment's last 24 frames. **Concurrent** stages all segments at once.
-- A segment is recorded as **ok** only when Comfy finished and its MP4 is on disk. Failed segments show in the manifest with `comfy_status` and `comfy_error`; the full Comfy history is in `segments/NNN/comfy_history.json` under the project folder.
+- A segment is recorded as **ok** only when Comfy finished and its MP4 is on disk. Failed segments show in the manifest with `comfy_status` and `comfy_error`; a short Comfy status record (not the workflow graph) is in `segments/NNN/comfy_history.json` under the project folder.
 - **`master.mp4` is built only when every segment succeeded.** If any segment fails, the manifest's `stitch_error` says why.
-- **Resume:** pick an existing **project**, set **Start shot** / **Through shot** (1-based), mode **Chain**. Indices before start are kept; only `start…through` regenerate. Later shots stay preserved when through &lt; last shot (creative editing). API: `start_segment_index`, `end_segment_index`, `project_id`.
-- **Merge tab:** concat any ordered list of MP4 paths on the host (`POST /api/film/merge`); output under `data/film-projects/merges/`. Use when splicing takes manually after a partial regen.
+- **Resume:** pick an existing **project**, set **Start shot** / **Through shot** (1-based), mode **Chain**. Indices before start are kept; only `start…through` regenerate. Later shots stay preserved when through &lt; last shot (creative editing). API: `start_segment_index`, `end_segment_index`, `project_id`. Leave Through shot blank to run through the last shot. A blank Through does not mean "only the start shot." Concurrent mode ignores Start and Through and runs every segment.
+- **Merge tab:** the Merge tab concatenates an ordered list of MP4s that resolve inside the repo, `data/film-projects/`, or `COMFY_OUTPUT_DIR`. Other paths, including the OneDrive folder, return 400. Output is `data/film-projects/merges/<name>.mp4`. `output_name` cannot contain a slash or start with a dot. Use when splicing takes manually after a partial regen.
 - **Production scoring:** Chain tab → **Production scoring** — spreadsheet per shot (five dimensions from [`config/rubric.yaml`](../../config/rubric.yaml)), `condition=chain_production`. Acceptance: no dimension &lt; 3. **Wide CSV** columns: `project_id,shot_number,reviewer_name,narrative,visual,motion,prompt_fidelity,production_ready,notes`. Import/export on Chain tab; same file as Compare rubric: `data/eval/rubric-scores.csv`.
-- Project files live under `data/film-projects/<project_id>/`, which syncs to OneDrive on the Spark.
+- Project files stay on the machine under `data/film-projects/<project_id>/`. Only Comfy `*.mp4` files are copied by the OneDrive watch script.
 
 ### Prompt queue (Compare tab)
 

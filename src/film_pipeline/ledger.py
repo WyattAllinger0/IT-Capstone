@@ -38,18 +38,104 @@ def _ack_pending(event_id: str) -> None:
         src.replace(dst)
 
 
+def _agent_debug_log(message: str, data: dict[str, Any], hypothesis_id: str) -> None:
+    # region agent log
+    try:
+        import time
+
+        with open(
+            "/Users/wallinger/Documents/GitHub/School/IT-Capstone/.cursor/debug-a67d38.log",
+            "a",
+            encoding="utf-8",
+        ) as fh:
+            fh.write(
+                json.dumps(
+                    {
+                        "sessionId": "a67d38",
+                        "runId": "pre-fix",
+                        "hypothesisId": hypothesis_id,
+                        "location": "ledger.py:_post_event",
+                        "message": message,
+                        "data": data,
+                        "timestamp": int(time.time() * 1000),
+                    }
+                )
+                + "\n"
+            )
+    except Exception:
+        pass
+    # endregion
+
+
 def _post_event(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     settings = get_settings()
     url = settings.events_store_url.rstrip("/") + "/v1/events"
     headers = {"X-API-Key": settings.events_api_key}
-    with httpx.Client(timeout=30.0) as client:
-        resp = client.post(url, json=payload, headers=headers)
-        body: dict[str, Any] = {}
-        try:
-            body = resp.json()
-        except Exception:
-            body = {"raw": resp.text}
-        return resp.status_code, body
+    # region agent log
+    try:
+        import hashlib
+        import traceback
+
+        key = settings.events_api_key or ""
+        extra = payload.get("extra") if isinstance(payload.get("extra"), dict) else {}
+        callers = [
+            f"{frame.filename.rsplit('/', 1)[-1]}:{frame.lineno}:{frame.name}"
+            for frame in traceback.extract_stack(limit=8)[:-1]
+        ]
+        _agent_debug_log(
+            "posting event",
+            {
+                "url": url,
+                "header_present": bool(key),
+                "key_len": len(key),
+                "key_sha12": hashlib.sha256(key.encode()).hexdigest()[:12] if key else "",
+                "key_is_default": key == "dev-key-change-me",
+                "key_is_test_key": key == "test-key",
+                "key_has_edge_whitespace": key != key.strip(),
+                "event_type": payload.get("event_type"),
+                "hostname": payload.get("hostname"),
+                "host_profile": payload.get("host_profile"),
+                "scene_id": extra.get("scene_id"),
+                "dimension": extra.get("dimension"),
+                "callers": callers,
+            },
+            "B-C-D",
+        )
+    except Exception:
+        pass
+    # endregion
+    try:
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(url, json=payload, headers=headers)
+            body: dict[str, Any] = {}
+            try:
+                body = resp.json()
+            except Exception:
+                body = {"raw": resp.text}
+    except Exception as exc:
+        # region agent log
+        _agent_debug_log(
+            "post failed before response",
+            {"url": url, "error_type": type(exc).__name__, "event_type": payload.get("event_type")},
+            "E",
+        )
+        # endregion
+        raise
+    # region agent log
+    _agent_debug_log(
+        "post result",
+        {
+            "url": url,
+            "status": resp.status_code,
+            "body_status": body.get("status"),
+            "detail": body.get("detail") if isinstance(body.get("detail"), str) else None,
+            "event_type": payload.get("event_type"),
+            "event_id": payload.get("event_id"),
+        },
+        "A-B",
+    )
+    # endregion
+    return resp.status_code, body
 
 
 PDF_METADATA_KEYS = (

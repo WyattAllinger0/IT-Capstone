@@ -11,13 +11,13 @@
     <h1>Film Workbench</h1>
     <p class="subtitle">Profile, usage tracking, capstone results</p>
     <nav class="tabs" role="tablist">
-      <button type="button" class="tab active" data-tab="direct" role="tab">Direct</button>
-      <button type="button" class="tab" data-tab="usage" role="tab">Usage</button>
-      <button type="button" class="tab" data-tab="film" role="tab">Film</button>
-      <button type="button" class="tab" data-tab="compare" role="tab">Compare</button>
-      <button type="button" class="tab" data-tab="chain" role="tab">Chain</button>
-      <button type="button" class="tab" data-tab="merge" role="tab">Merge</button>
-      <button type="button" class="tab" data-tab="results" role="tab">Results</button>
+      <button type="button" class="tab active" data-tab="direct" role="tab" aria-controls="panel-direct">Direct</button>
+      <button type="button" class="tab" data-tab="usage" role="tab" aria-controls="panel-usage">Usage</button>
+      <button type="button" class="tab" data-tab="film" role="tab" aria-controls="panel-film">Film</button>
+      <button type="button" class="tab" data-tab="compare" role="tab" aria-controls="panel-compare">Compare</button>
+      <button type="button" class="tab" data-tab="chain" role="tab" aria-controls="panel-chain">Chain</button>
+      <button type="button" class="tab" data-tab="merge" role="tab" aria-controls="panel-merge">Merge</button>
+      <button type="button" class="tab" data-tab="results" role="tab" aria-controls="panel-results">Results</button>
     </nav>
   </header>
 
@@ -293,7 +293,7 @@
       </label>
       <label>
         Through shot # (1-based)
-        <input id="segment-through-shot" type="number" min="1" value="" placeholder="same as start or last shot" />
+        <input id="segment-through-shot" type="number" min="1" value="" placeholder="blank = through the last shot" />
       </label>
       <p id="segment-reference-hint" class="hint">Reference: —</p>
       <label>
@@ -332,17 +332,20 @@
         <button type="button" id="btn-segment-run">Run segment batch</button>
       </div>
       <h3>Segment status</h3>
+      <p id="segment-continuity-warning" class="hint"></p>
       <table>
         <thead>
           <tr>
             <th>Shot</th>
             <th>Ok</th>
+            <th>Status</th>
+            <th>Error</th>
             <th>Path</th>
           </tr>
         </thead>
         <tbody id="segment-status-grid"></tbody>
       </table>
-      <pre id="segment-run-out"></pre>
+      <pre id="segment-run-out" role="status" aria-live="polite"></pre>
     </section>
     <section class="panel">
       <h2>Production scoring</h2>
@@ -400,7 +403,7 @@
         Output filename
         <input id="merge-output-name" type="text" placeholder="merged_cut.mp4" />
       </label>
-      <pre id="merge-out"></pre>
+      <pre id="merge-out" role="status" aria-live="polite"></pre>
     </section>
   </div>
 

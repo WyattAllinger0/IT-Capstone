@@ -123,7 +123,7 @@ Document node titles and `ref_positions` rationale in workbook **Part 2c** (see 
 
 ## Phase 5 — Out of scope (follow-ups)
 
-- ~~Continue / append from existing `project_id`~~ (shipped: Chain tab resume + `start_segment_index` / `end_segment_index`)
+- ~~Continue / regenerate a shot range inside an existing project~~ (shipped: Chain tab resume with `start_segment_index` / `end_segment_index`). Adding segments past the existing count (append) is not shipped; the API rejects a mismatched `segment_count`.
 - Comfy `/upload/image` batch (fallback if absolute paths fail)
 - Crossfade at stitch
 - FMLF + **concurrent** segment mode (chain only for continuity)

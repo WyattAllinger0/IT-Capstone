@@ -283,7 +283,7 @@ Microsoft does not ship a native Linux OneDrive client like macOS `CloudStorage`
 2. First sync: `onedrive --synchronize` — complete browser login for `@umsystem.edu`.
 3. Enable monitor: `onedrive --monitor` under **systemd user** (keeps uploads running).
 4. In OneDrive web, create **`IT Capstone/team-output/`** and **share** with teammates.
-5. On Spark, confirm path, e.g. `~/OneDrive-UniversityofMissouri/IT Capstone/team-output/video/`
+5. On Spark, confirm path, e.g. `~/OneDrive-UniversityofMissouri/IT Capstone/team-output/video/`. The watch script `scripts/watch-clips-to-onedrive.sh` copies clips to `~/OneDrive/IT Capstone/team-output/video`; the `OneDrive-UniversityofMissouri` path is historical.
 
 ### Comfy / Workbench outputs
 

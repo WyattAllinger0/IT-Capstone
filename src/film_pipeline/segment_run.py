@@ -141,6 +141,29 @@ def _resolve_output_mp4(history_output: str | None, basename: str) -> Path | Non
     return Path(history_output)
 
 
+def collect_segment_stitch_paths(
+    segment_results: list[dict[str, Any]],
+) -> tuple[list[Path], list[str]]:
+    """Resolve stitch inputs. A row with no output_path is reported, not raised."""
+    paths: list[Path] = []
+    missing: list[str] = []
+    for s in segment_results:
+        raw = s.get("output_path")
+        if raw is None:
+            missing.append(f"segment {s.get('index')} missing output_path")
+            continue
+        direct = Path(str(raw))
+        if direct.is_file():
+            paths.append(direct)
+            continue
+        resolved = resolve_comfy_output_path(str(raw))
+        if resolved is not None and resolved.is_file():
+            paths.append(resolved)
+            continue
+        missing.append(str(raw))
+    return paths, missing
+
+
 def stitch_segments(segment_paths: list[Path], master_path: Path) -> None:
     concat_videos(segment_paths, master_path)
 
@@ -375,7 +398,9 @@ def run_segment_batch(
 
     def _run_index_safe(index: int, prompt_entry: dict[str, Any]) -> dict[str, Any]:
         seg_dir = segments_dir / f"{index:03d}"
+        prior: dict[str, Any] | None = None
         if segment_results[index].get("ok"):
+            prior = dict(segment_results[index])
             archive_segment_outputs(seg_dir)
         failed: dict[str, Any] = {
             "ok": False,
@@ -383,26 +408,41 @@ def run_segment_batch(
             "prompt_id": prompt_entry["id"],
             "prompt_text": prompt_entry["text"],
         }
+
+        def _failure(exc: BaseException, row: dict[str, Any]) -> dict[str, Any]:
+            if prior is not None:
+                kept = dict(prior)
+                kept["retry_failed"] = True
+                kept["retry_error"] = str(exc)
+                return kept
+            return row
+
         try:
             return _run_index(index, prompt_entry)
         except ComfySegmentError as exc:
-            return {
-                **failed,
-                "output_path": None,
-                "comfy_prompt_id": exc.comfy_prompt_id,
-                "comfy_status": exc.comfy_status,
-                "comfy_error": exc.comfy_error,
-                "error": str(exc),
-            }
+            return _failure(
+                exc,
+                {
+                    **failed,
+                    "output_path": None,
+                    "comfy_prompt_id": exc.comfy_prompt_id,
+                    "comfy_status": exc.comfy_status,
+                    "comfy_error": exc.comfy_error,
+                    "error": str(exc),
+                },
+            )
         except httpx.HTTPStatusError as exc:
             body = exc.response.text[:4000]
-            return {
-                **failed,
-                "output_path": None,
-                "comfy_status": "rejected",
-                "comfy_error": {"http_status": exc.response.status_code, "body": body},
-                "error": f"ComfyUI rejected the prompt (HTTP {exc.response.status_code}): {body}",
-            }
+            return _failure(
+                exc,
+                {
+                    **failed,
+                    "output_path": None,
+                    "comfy_status": "rejected",
+                    "comfy_error": {"http_status": exc.response.status_code, "body": body},
+                    "error": f"ComfyUI rejected the prompt (HTTP {exc.response.status_code}): {body}",
+                },
+            )
         except (
             FileNotFoundError,
             TimeoutError,
@@ -411,7 +451,7 @@ def run_segment_batch(
             RuntimeError,
             TailExtractError,
         ) as exc:
-            return {**failed, "output_path": None, "error": str(exc)}
+            return _failure(exc, {**failed, "output_path": None, "error": str(exc)})
 
     resumed_at = datetime.now(timezone.utc).isoformat()
     if execution_mode == "chain":
@@ -431,6 +471,15 @@ def run_segment_batch(
                     manifest["segments"] = list(segment_results)
                     _write_manifest(manifest_file, manifest)
 
+    if not preserve_after_end and end_idx < count - 1:
+        for i in range(end_idx + 1, count):
+            segment_results[i] = {
+                "index": i,
+                "ok": False,
+                "output_path": None,
+                "error": "excluded because preserve_after_end was false",
+            }
+
     ok_count = sum(1 for s in segment_results if s.get("ok"))
     master_path = project_dir / "master.mp4"
     stitched = False
@@ -438,8 +487,7 @@ def run_segment_batch(
     if stitch and ok_count < count:
         stitch_error = f"{count - ok_count} of {count} segments failed; master not built"
     elif stitch:
-        paths = [Path(str(s["output_path"])) for s in segment_results]
-        missing = [str(p) for p in paths if not p.is_file()]
+        paths, missing = collect_segment_stitch_paths(segment_results)
         if missing:
             stitch_error = f"segment files missing on disk: {missing}"
         else:
