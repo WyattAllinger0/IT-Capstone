@@ -291,6 +291,38 @@ def run_segment_batch(
 
     run_indices = list(range(start_segment_index, end_idx + 1))
 
+    def _segment_already_trimmed(row: dict[str, Any]) -> bool:
+        path = str(row.get("output_path") or "")
+        if Path(path).name.endswith("_trimmed.mp4"):
+            return True
+        recorded = row.get("chain_tail_discard_frames")
+        try:
+            return recorded is not None and int(recorded) == discard_frames
+        except (TypeError, ValueError):
+            return False
+
+    def _trim_kept_segment(row: dict[str, Any]) -> dict[str, Any]:
+        """Drop the color tail from a clip this run did not just generate."""
+        if discard_frames <= 0 or not row.get("ok") or not row.get("output_path"):
+            return row
+        if _segment_already_trimmed(row):
+            return row
+        raw = resolve_comfy_output_path(str(row["output_path"]))
+        if raw is None:
+            raise TailExtractError(
+                f"Cannot resolve stored segment output on disk: {row.get('output_path')!r}"
+            )
+        index = int(row.get("index") if row.get("index") is not None else -1)
+        kept_dir = segments_dir / f"{index:03d}"
+        kept_dir.mkdir(parents=True, exist_ok=True)
+        trimmed = kept_dir / f"seg_{index:03d}_trimmed.mp4"
+        deliver = discard_trailing_frames(raw, trimmed, discard_frames=discard_frames)
+        updated = dict(row)
+        updated["output_path_raw"] = str(raw)
+        updated["output_path"] = str(deliver)
+        updated["chain_tail_discard_frames"] = discard_frames
+        return updated
+
     def _run_index(index: int, prompt_entry: dict[str, Any]) -> dict[str, Any]:
         seg_dir = segments_dir / f"{index:03d}"
         seg_dir.mkdir(parents=True, exist_ok=True)
@@ -301,6 +333,9 @@ def run_segment_batch(
 
         if execution_mode == "chain" and index > 0:
             prev = segment_results[index - 1]
+            if discard_frames > 0:
+                prev = _trim_kept_segment(prev)
+                segment_results[index - 1] = prev
             prev_path_str = prev.get("output_path")
             if not prev.get("ok") or not prev_path_str:
                 raise RuntimeError(f"Segment {index - 1} did not complete; cannot chain")
@@ -504,15 +539,19 @@ def run_segment_batch(
     if stitch and ok_count < count:
         stitch_error = f"{count - ok_count} of {count} segments failed; master not built"
     elif stitch:
-        paths, missing = collect_segment_stitch_paths(segment_results)
-        if missing:
-            stitch_error = f"segment files missing on disk: {missing}"
-        else:
-            try:
+        try:
+            if execution_mode == "chain" and discard_frames > 0:
+                for i, row in enumerate(segment_results):
+                    if row.get("ok") and row.get("output_path"):
+                        segment_results[i] = _trim_kept_segment(row)
+            paths, missing = collect_segment_stitch_paths(segment_results)
+            if missing:
+                stitch_error = f"segment files missing on disk: {missing}"
+            else:
                 stitch_segments(paths, master_path)
                 stitched = True
-            except (OSError, RuntimeError, FileNotFoundError, ValueError) as exc:
-                stitch_error = str(exc)
+        except (OSError, RuntimeError, FileNotFoundError, ValueError, TailExtractError) as exc:
+            stitch_error = str(exc)
 
     warnings = continuity_warnings(
         start=start_segment_index,

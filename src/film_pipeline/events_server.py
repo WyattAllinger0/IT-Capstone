@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from film_pipeline.events_db import connect, init_db, insert_event, list_events, summary
@@ -24,75 +24,10 @@ def get_conn():
     return _conn
 
 
-async def verify_api_key(
-    request: Request,
+def verify_api_key(
     x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
 ) -> None:
     settings = get_settings()
-    # region agent log
-    try:
-        import hashlib
-        import json
-        import time
-
-        expected = settings.events_api_key or ""
-        provided = x_api_key or ""
-        body_meta: dict[str, Any] = {}
-        if request.method == "POST":
-            try:
-                raw = await request.body()
-                parsed = json.loads(raw.decode("utf-8")) if raw else {}
-                extra = parsed.get("extra") if isinstance(parsed.get("extra"), dict) else {}
-                body_meta = {
-                    "event_type": parsed.get("event_type"),
-                    "hostname": parsed.get("hostname"),
-                    "host_profile": parsed.get("host_profile"),
-                    "scene_id": extra.get("scene_id"),
-                    "dimension": extra.get("dimension"),
-                    "body_bytes": len(raw),
-                }
-            except Exception as exc:
-                body_meta = {"body_parse_error": type(exc).__name__}
-        with open(
-            "/Users/wallinger/Documents/GitHub/School/IT-Capstone/.cursor/debug-a67d38.log",
-            "a",
-            encoding="utf-8",
-        ) as fh:
-            fh.write(
-                json.dumps(
-                    {
-                        "sessionId": "a67d38",
-                        "runId": "pre-fix",
-                        "hypothesisId": "A-B-C",
-                        "location": "events_server.py:verify_api_key",
-                        "message": "api key check",
-                        "data": {
-                            "method": request.method,
-                            "path": request.url.path,
-                            "query": str(request.url.query),
-                            "header_present": bool(provided),
-                            "provided_len": len(provided),
-                            "expected_len": len(expected),
-                            "provided_sha12": hashlib.sha256(provided.encode()).hexdigest()[:12] if provided else "",
-                            "expected_sha12": hashlib.sha256(expected.encode()).hexdigest()[:12] if expected else "",
-                            "match": bool(provided) and provided == expected,
-                            "provided_is_default": provided == "dev-key-change-me",
-                            "provided_is_test_key": provided == "test-key",
-                            "expected_is_default": expected == "dev-key-change-me",
-                            "expected_is_test_key": expected == "test-key",
-                            "provided_has_edge_whitespace": provided != provided.strip(),
-                            "user_agent": request.headers.get("user-agent", ""),
-                            "header_names": sorted(request.headers.keys()),
-                            **body_meta,
-                        },
-                        "timestamp": int(time.time() * 1000),
-                    }
-                )
-                + "\n"
-            )
-    except Exception:
-        pass
-    # endregion
     if not x_api_key or x_api_key != settings.events_api_key:
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
 

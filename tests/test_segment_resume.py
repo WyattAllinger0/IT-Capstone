@@ -346,6 +346,182 @@ def test_failed_retry_keeps_prior_clip(monkeypatch, tmp_path: Path) -> None:
     assert "retry exploded" in segment["retry_error"]
 
 
+def test_resume_trims_stored_reference_and_kept_stitch_clips(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(segment_run, "_projects_root", lambda: tmp_path)
+    monkeypatch.setattr(segment_run.comfy_client, "ping", lambda *a, **k: True)
+    wf = repo_root() / "workflows/wan22/ti2v_5b_smoke.json"
+    monkeypatch.setattr(segment_run, "workflow_path_for_candidate", lambda _cid: wf)
+    monkeypatch.setattr(segment_run, "chain_i2v_workflow_path_for_profile", lambda _p: wf)
+
+    pid = "resume-trim"
+    project_dir = tmp_path / pid
+    project_dir.mkdir()
+    raw0 = tmp_path / "raw0.mp4"
+    raw2 = tmp_path / "raw2.mp4"
+    already = tmp_path / "seg_009_trimmed.mp4"
+    raw0.write_bytes(b"v")
+    raw2.write_bytes(b"v")
+    already.write_bytes(b"v")
+    manifest = {
+        "project_id": pid,
+        "profile": "spark",
+        "candidate_id": "wan22_14b",
+        "segment_count": 3,
+        "segments": [
+            {"index": 0, "ok": True, "output_path": str(raw0)},
+            {"index": 1, "ok": False, "output_path": None},
+            {
+                "index": 2,
+                "ok": True,
+                "output_path": str(raw2),
+                "chain_tail_discard_frames": 0,
+            },
+        ],
+    }
+    (project_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    new_clip = tmp_path / "new.mp4"
+    discard_sources: list[Path] = []
+    tail_sources: list[Path] = []
+    stitched: list[list[Path]] = []
+
+    def fake_gen(*_a, **_k):
+        new_clip.write_bytes(b"v")
+        return {
+            "output_path": str(new_clip),
+            "wall_seconds": 1.0,
+            "comfyui_url": "http://127.0.0.1:8188",
+            "event_id": "ev",
+            "history": {},
+        }
+
+    def fake_discard(source, dest, *, discard_frames):
+        discard_sources.append(Path(source))
+        Path(dest).write_bytes(b"trimmed")
+        assert discard_frames == 6
+        return Path(dest)
+
+    def fake_tail(source, dest, **_k):
+        tail_sources.append(Path(source))
+        Path(dest).write_bytes(b"tail")
+
+    monkeypatch.setattr(segment_run, "resolve_comfy_output_path", lambda p: Path(str(p)))
+    monkeypatch.setattr(segment_run.comfy_client, "generate_for_candidate_with_workflow", fake_gen)
+    monkeypatch.setattr(segment_run, "discard_trailing_frames", fake_discard)
+    monkeypatch.setattr(segment_run, "extract_tail_clip", fake_tail)
+    monkeypatch.setattr(
+        segment_run,
+        "stitch_segments",
+        lambda paths, _master: stitched.append(list(paths)),
+    )
+
+    summary = segment_run.run_segment_batch(
+        profile="spark",
+        candidate_id="wan22_14b",
+        execution_mode="chain",
+        base_prompt="test",
+        target_duration_s=12,
+        segment_duration_s=4,
+        project_id=pid,
+        stitch=True,
+        start_segment_index=1,
+        end_segment_index=1,
+    )
+    assert summary["stitched"] is True
+    assert tail_sources == [project_dir / "segments" / "000" / "seg_000_trimmed.mp4"]
+    assert raw0 in discard_sources
+    assert raw2 in discard_sources
+    assert new_clip in discard_sources
+    assert discard_sources.count(raw0) == 1
+    assert all(path.name.endswith("_trimmed.mp4") for path in stitched[0])
+    assert summary["segments"][0]["output_path"].endswith("seg_000_trimmed.mp4")
+    assert summary["segments"][2]["output_path"].endswith("seg_002_trimmed.mp4")
+
+
+def test_resume_skips_trim_when_reference_already_trimmed(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(segment_run, "_projects_root", lambda: tmp_path)
+    monkeypatch.setattr(segment_run.comfy_client, "ping", lambda *a, **k: True)
+    wf = repo_root() / "workflows/wan22/ti2v_5b_smoke.json"
+    monkeypatch.setattr(segment_run, "workflow_path_for_candidate", lambda _cid: wf)
+    monkeypatch.setattr(segment_run, "chain_i2v_workflow_path_for_profile", lambda _p: wf)
+
+    pid = "resume-already"
+    project_dir = tmp_path / pid
+    project_dir.mkdir()
+    trimmed = project_dir / "seg_000_trimmed.mp4"
+    counted = tmp_path / "counted.mp4"
+    trimmed.write_bytes(b"v")
+    counted.write_bytes(b"v")
+    manifest = {
+        "project_id": pid,
+        "profile": "spark",
+        "candidate_id": "wan22_14b",
+        "segment_count": 3,
+        "segments": [
+            {"index": 0, "ok": True, "output_path": str(trimmed)},
+            {"index": 1, "ok": False, "output_path": None},
+            {
+                "index": 2,
+                "ok": True,
+                "output_path": str(counted),
+                "chain_tail_discard_frames": 6,
+            },
+        ],
+    }
+    (project_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    new_clip = tmp_path / "new.mp4"
+    discard_sources: list[Path] = []
+    tail_sources: list[Path] = []
+
+    def fake_gen(*_a, **_k):
+        new_clip.write_bytes(b"v")
+        return {
+            "output_path": str(new_clip),
+            "wall_seconds": 1.0,
+            "comfyui_url": "http://127.0.0.1:8188",
+            "event_id": "ev",
+            "history": {},
+        }
+
+    def fake_discard(source, dest, *, discard_frames):
+        discard_sources.append(Path(source))
+        Path(dest).write_bytes(b"trimmed")
+        return Path(dest)
+
+    def fake_tail(source, dest, **_k):
+        tail_sources.append(Path(source))
+        Path(dest).write_bytes(b"tail")
+
+    monkeypatch.setattr(segment_run, "resolve_comfy_output_path", lambda p: Path(str(p)))
+    monkeypatch.setattr(segment_run.comfy_client, "generate_for_candidate_with_workflow", fake_gen)
+    monkeypatch.setattr(segment_run, "discard_trailing_frames", fake_discard)
+    monkeypatch.setattr(segment_run, "extract_tail_clip", fake_tail)
+
+    summary = segment_run.run_segment_batch(
+        profile="spark",
+        candidate_id="wan22_14b",
+        execution_mode="chain",
+        base_prompt="test",
+        target_duration_s=12,
+        segment_duration_s=4,
+        project_id=pid,
+        stitch=True,
+        start_segment_index=1,
+        end_segment_index=1,
+    )
+    assert tail_sources == [trimmed]
+    assert trimmed not in discard_sources
+    assert counted not in discard_sources
+    assert discard_sources == [new_clip]
+    assert summary["segments"][0]["output_path"] == str(trimmed)
+    assert summary["segments"][2]["output_path"] == str(counted)
+
+
 def test_project_dir_rejects_dotdot(tmp_path: Path, monkeypatch) -> None:
     from film_pipeline.agent import session_store
 
