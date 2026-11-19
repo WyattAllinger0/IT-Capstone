@@ -4,7 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from film_pipeline.profiles import candidates_for_profile, tiers_for_profile
+from film_pipeline.profiles import (
+    candidates_for_profile,
+    resolve_chain_tail_discard_frames,
+    tiers_for_profile,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -45,3 +49,13 @@ def test_spark_phase1_production_candidates(repo_tmp: Path) -> None:
 
 def test_unknown_profile_has_no_candidates(repo_tmp: Path) -> None:
     assert candidates_for_profile("no-such-profile") == []
+
+
+def test_spark_chain_tail_discard_frames_default(repo_tmp: Path) -> None:
+    assert resolve_chain_tail_discard_frames("spark") == 6
+    assert resolve_chain_tail_discard_frames(None) == 6
+
+
+def test_chain_tail_discard_frames_env_override(repo_tmp: Path, monkeypatch) -> None:
+    monkeypatch.setenv("FILM_CHAIN_TAIL_DISCARD_FRAMES", "0")
+    assert resolve_chain_tail_discard_frames("spark") == 0

@@ -185,6 +185,22 @@ def resolve_chain_tail_frame_count(profile_id: str | None) -> int:
     return 24
 
 
+def resolve_chain_tail_discard_frames(profile_id: str | None) -> int:
+    """Frames to drop from the end of each chain segment before stitch / next tail.
+
+    Default 6 (x264 B-frame reorder / multi-frame ref color-tail workaround). 0 disables.
+    """
+    override = _env_int("FILM_CHAIN_TAIL_DISCARD_FRAMES")
+    if override is not None:
+        return max(0, override)
+    if profile_id:
+        doc = profile_document(profile_id)
+        val = doc.get("chain_tail_discard_frames")
+        if val is not None:
+            return max(0, int(val))
+    return 6
+
+
 def segment_defaults_for_profile(profile_id: str) -> dict[str, Any]:
     doc = profile_document(profile_id)
     defaults = doc.get("segment_defaults") or {}

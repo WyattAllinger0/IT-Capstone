@@ -20,6 +20,12 @@ def _segment_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     wf = repo_root() / "workflows/wan22/ti2v_5b_smoke.json"
     monkeypatch.setattr(segment_run, "workflow_path_for_candidate", lambda _cid: wf)
     monkeypatch.setattr(segment_run, "chain_i2v_workflow_path_for_profile", lambda _p: wf)
+
+    def fake_discard(source, dest, *, discard_frames):
+        Path(dest).write_bytes(b"trimmed")
+        return Path(dest)
+
+    monkeypatch.setattr(segment_run, "discard_trailing_frames", fake_discard)
     yield tmp_path
     get_settings.cache_clear()
 

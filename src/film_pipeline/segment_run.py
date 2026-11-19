@@ -27,6 +27,7 @@ from film_pipeline.comfy_client import (
 from film_pipeline.profiles import (
     candidate_report_tier,
     profile_document,
+    resolve_chain_tail_discard_frames,
     resolve_chain_tail_frame_count,
     workflow_path_for_candidate,
 )
@@ -36,6 +37,7 @@ from film_pipeline.segment_workflow import (
 )
 from film_pipeline.segment_tail import (
     TailExtractError,
+    discard_trailing_frames,
     extract_last_frame_png,
     extract_tail_clip,
 )
@@ -228,6 +230,9 @@ def run_segment_batch(
         extra_prompts=segment_prompts,
     )
     tail_frames = resolve_chain_tail_frame_count(profile)
+    discard_frames = (
+        resolve_chain_tail_discard_frames(profile) if execution_mode == "chain" else 0
+    )
     tier_label = candidate_report_tier(candidate_id)
     t2v_path = workflow_path_for_candidate(candidate_id)
     i2v_path = chain_i2v_workflow_path_for_profile(profile)
@@ -248,6 +253,7 @@ def run_segment_batch(
                 "segment_duration_s": segment_duration_s,
                 "target_duration_s": target_duration_s,
                 "chain_tail_frame_count": tail_frames,
+                "chain_tail_discard_frames": discard_frames,
                 "chain_i2v_workflow": rel_i2v,
             }
         )
@@ -262,6 +268,7 @@ def run_segment_batch(
             "segment_duration_s": segment_duration_s,
             "target_duration_s": target_duration_s,
             "chain_tail_frame_count": tail_frames,
+            "chain_tail_discard_frames": discard_frames,
             "chain_i2v_workflow": rel_i2v,
             "segments": [],
             "runs": [],
@@ -380,6 +387,14 @@ def run_segment_batch(
                 comfy_status="success",
                 comfy_error={"reason": "no_output_on_disk", "output_path_comfy": rel_out},
             )
+        deliver_path = resolved
+        if execution_mode == "chain" and discard_frames > 0:
+            trimmed = seg_dir / f"{basename}_trimmed.mp4"
+            deliver_path = discard_trailing_frames(
+                resolved,
+                trimmed,
+                discard_frames=discard_frames,
+            )
         return {
             "ok": True,
             "index": index,
@@ -387,8 +402,10 @@ def run_segment_batch(
             "comfy_prompt_id": comfy_prompt_id,
             "comfy_status": "success",
             "comfy_error": None,
-            "output_path": str(resolved),
+            "output_path": str(deliver_path),
             "output_path_comfy": rel_out,
+            "output_path_raw": str(resolved) if deliver_path != resolved else None,
+            "chain_tail_discard_frames": discard_frames if execution_mode == "chain" else 0,
             "wall_seconds": result.get("wall_seconds"),
             "comfyui_url": result.get("comfyui_url"),
             "generation_event_id": result.get("event_id"),
