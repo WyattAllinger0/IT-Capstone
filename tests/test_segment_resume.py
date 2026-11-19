@@ -70,7 +70,12 @@ def test_resume_single_segment_preserves_tail(monkeypatch, tmp_path: Path) -> No
     def fake_tail(*_a, **_k):
         tail_calls.append(1)
 
+    def fake_discard(source, dest, *, discard_frames):
+        Path(dest).write_bytes(b"trimmed")
+        return Path(dest)
+
     monkeypatch.setattr(segment_run, "extract_tail_clip", fake_tail)
+    monkeypatch.setattr(segment_run, "discard_trailing_frames", fake_discard)
 
     manifest = {
         "project_id": pid,
@@ -294,7 +299,12 @@ def test_failed_retry_keeps_prior_clip(monkeypatch, tmp_path: Path) -> None:
     def fake_tail(_src, dest, **_k):
         Path(dest).write_bytes(b"t")
 
+    def fake_discard(source, dest, *, discard_frames):
+        Path(dest).write_bytes(b"trimmed")
+        return Path(dest)
+
     monkeypatch.setattr(segment_run, "extract_tail_clip", fake_tail)
+    monkeypatch.setattr(segment_run, "discard_trailing_frames", fake_discard)
 
     pid = "retry-keep"
     project_dir = tmp_path / pid

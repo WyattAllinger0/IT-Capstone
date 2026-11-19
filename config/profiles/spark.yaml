@@ -13,6 +13,8 @@ memory_budget_gb: 128
 # 1.0 with slush subtracted first: (128−20)×1.0 fits 3×~35 GB job reservations
 max_pool_util: 1.0
 chain_tail_frame_count: 24
+# Drop last N frames of each chain segment before stitch / next-segment tail (color-tail workaround). 0 = off.
+chain_tail_discard_frames: 6
 
 comfy_instances:
   - url: http://127.0.0.1:8188
