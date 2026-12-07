@@ -13,6 +13,7 @@ import httpx
 
 from film_pipeline import comfy_client
 from film_pipeline.comfy_pool import (
+    abort_comfy_url_assignment,
     admission_gate_for_profile,
     comparison_worker_count,
     estimate_job_gb,
@@ -188,9 +189,9 @@ def run_segment_batch(
     preserve_after_end: bool = True,
     display_name: str | None = None,
 ) -> dict[str, Any]:
-    if not comfy_client.ping(
-        resolve_comfy_url(profile, candidate_id, strategy="least_busy")
-    ):
+    from film_pipeline.comfy_pool import comfy_preflight_ok
+
+    if not comfy_preflight_ok(profile, [candidate_id]):
         from film_pipeline.comparison import ComfyUnavailableError
 
         raise ComfyUnavailableError("ComfyUI is not reachable for segment run")
@@ -327,9 +328,9 @@ def run_segment_batch(
         seg_dir = segments_dir / f"{index:03d}"
         seg_dir.mkdir(parents=True, exist_ok=True)
         basename = f"seg_{index:03d}"
-        comfy_url = resolve_comfy_url(profile, candidate_id, strategy=url_strategy)  # type: ignore[arg-type]
         estimate = estimate_job_gb(profile, candidate_id)
         token: str | None = None
+        comfy_url: str | None = None
 
         if execution_mode == "chain" and index > 0:
             prev = segment_results[index - 1]
@@ -375,6 +376,7 @@ def run_segment_batch(
         if gate is not None:
             token = gate.acquire(estimate)
         try:
+            comfy_url = resolve_comfy_url(profile, candidate_id, strategy=url_strategy)  # type: ignore[arg-type]
             with url_lock(comfy_url):
                 result = comfy_client.generate_for_candidate_with_workflow(
                     candidate_id,
@@ -395,6 +397,18 @@ def run_segment_batch(
                         **chain_meta,
                     },
                 )
+        except (
+            FileNotFoundError,
+            TimeoutError,
+            httpx.HTTPError,
+            json.JSONDecodeError,
+            RuntimeError,
+            OSError,
+            ValueError,
+        ):
+            if comfy_url:
+                abort_comfy_url_assignment(comfy_url)
+            raise
         finally:
             if gate is not None and token is not None:
                 gate.release(token)

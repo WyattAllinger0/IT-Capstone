@@ -13,6 +13,7 @@ import yaml
 
 from film_pipeline import comfy_client
 from film_pipeline.comfy_pool import (
+    abort_comfy_url_assignment,
     admission_gate_for_profile,
     comparison_worker_count,
     estimate_job_gb,
@@ -242,12 +243,13 @@ def _execute_comparison_task(
 ) -> dict[str, Any]:
     tier_label = candidate_report_tier(candidate_id, config_dir)
     basename = comparison_output_basename(candidate_id, set_id, basename_index)
-    comfy_url = resolve_comfy_url(profile, candidate_id, strategy=url_strategy)  # type: ignore[arg-type]
     estimate_gb = estimate_job_gb(profile, candidate_id)
     token: str | None = None
+    comfy_url: str | None = None
     if gate is not None:
         token = gate.acquire(estimate_gb)
     try:
+        comfy_url = resolve_comfy_url(profile, candidate_id, strategy=url_strategy)  # type: ignore[arg-type]
         with url_lock(comfy_url):
             result = comfy_client.generate_for_candidate(
                 candidate_id,
@@ -262,6 +264,18 @@ def _execute_comparison_task(
                 output_basename=basename,
                 comfy_url=comfy_url,
             )
+    except (
+        FileNotFoundError,
+        TimeoutError,
+        httpx.HTTPError,
+        json.JSONDecodeError,
+        RuntimeError,
+        OSError,
+        ValueError,
+    ):
+        if comfy_url:
+            abort_comfy_url_assignment(comfy_url)
+        raise
     finally:
         if gate is not None and token is not None:
             gate.release(token)

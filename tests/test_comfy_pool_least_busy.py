@@ -50,6 +50,16 @@ def test_least_busy_prefers_lower_remote_depth(monkeypatch) -> None:
     comfy_pool.note_comfy_url_queued(pick)
 
 
+def test_abort_noop_when_reservation_already_released() -> None:
+    comfy_pool._pending_assignments.clear()
+    urls = ["http://127.0.0.1:8188"]
+    comfy_pool._least_busy_url(urls)
+    comfy_pool.note_comfy_url_queued(urls[0])
+    assert not comfy_pool._pending_assignments
+    comfy_pool.abort_comfy_url_assignment(urls[0])
+    assert not comfy_pool._pending_assignments
+
+
 def test_pending_reservation_steers_second_pick(monkeypatch) -> None:
     comfy_pool._pending_assignments.clear()
     comfy_pool._pick_rr_counter = 0
