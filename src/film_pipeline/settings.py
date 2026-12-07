@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     film_stack_profile: str = "5070"
     comfyui_url: str = "http://127.0.0.1:8188"
     comfy_output_dir: str = ""
+    comfy_input_dir: str = ""
     events_store_url: str = "http://127.0.0.1:8788"
     events_api_key: str = "dev-key-change-me"
     events_db_path: str = "data/events.db"

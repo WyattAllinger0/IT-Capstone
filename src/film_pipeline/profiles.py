@@ -207,6 +207,12 @@ def segment_defaults_for_profile(profile_id: str) -> dict[str, Any]:
     return dict(defaults)
 
 
+def burst_defaults_for_profile(profile_id: str) -> dict[str, Any]:
+    doc = profile_document(profile_id)
+    defaults = doc.get("burst_defaults") or {}
+    return dict(defaults)
+
+
 def job_vram_estimate_gb(profile_id: str, candidate_id: str) -> float:
     candidates = load_candidates()
     cand = candidates.get(candidate_id)

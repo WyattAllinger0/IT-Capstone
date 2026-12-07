@@ -21,6 +21,13 @@ candidates:
     report_tier: production
     min_profiles: [spark]
     vram_hint_gb: 35
+  wan22_14b_i2v:
+    label: "Wan 2.2 I2V 14B (Spark burst, reference still)"
+    workflow: workflows/wan22/i2v_14b_reference.json
+    license: "Apache-2.0 (Comfy-Org repack)"
+    report_tier: production
+    min_profiles: [spark]
+    vram_hint_gb: 35
   ltx23:
     label: "LTX-Video 2.3 (placeholder)"
     workflow: workflows/ltx23/t2v_smoke.json

@@ -16,20 +16,27 @@ chain_tail_frame_count: 24
 # Drop last N frames of each chain segment before stitch / next-segment tail (color-tail workaround). 0 = off.
 chain_tail_discard_frames: 6
 
+# Three Wan workers so Compare / concurrent segments / burst runs fill the pool.
+# 3 × ~35 GB job reservations fit under (128 − 20) × 1.0 = 108 GB.
 comfy_instances:
   - url: http://127.0.0.1:8188
-    candidates: [wan22_14b]
+    candidates: [wan22_14b, wan22_14b_i2v]
+  - url: http://127.0.0.1:8191
+    candidates: [wan22_14b, wan22_14b_i2v]
+  - url: http://127.0.0.1:8192
+    candidates: [wan22_14b, wan22_14b_i2v]
+  # Cross-model Compare instances: run these instead of the full Wan pool, not alongside it.
   - url: http://127.0.0.1:8189
     candidates: [hunyuan]
   - url: http://127.0.0.1:8190
     candidates: [ltx23]
-  # Uncomment for 3× concurrent Wan segment runs (use Compare layout OR Wan pool, not both at full load):
-  # - url: http://127.0.0.1:8191
-  #   candidates: [wan22_14b]
-  # - url: http://127.0.0.1:8192
-  #   candidates: [wan22_14b]
 
 segment_defaults:
   candidate_id: wan22_14b
   # Export on Spark — see docs/runbooks/wan22-chain-workflow-workbook.md Part 2c (FMLF)
   chain_i2v_workflow: workflows/wan22/i2v_14b_fmlf_chain.json
+
+# Burst mode — endless prompt queue, see docs/runbooks/wan22-reference-burst-workflow.md
+burst_defaults:
+  candidate_id: wan22_14b_i2v
+  stop_mode: drain

@@ -43,6 +43,83 @@ def resolve_comfy_output_path(relative: str | None) -> Path | None:
             return full
     return None
 
+
+REFERENCE_STAGE_SUBDIR = "film-refs"
+
+
+def resolve_comfy_input_dir() -> Path:
+    """Comfy's input folder, where LoadImage resolves names it is given."""
+    settings = get_settings()
+    explicit = (settings.comfy_input_dir or os.environ.get("COMFY_INPUT_DIR") or "").strip()
+    if explicit:
+        return Path(explicit)
+    out_root = (settings.comfy_output_dir or os.environ.get("COMFY_OUTPUT_DIR") or "").strip()
+    if out_root:
+        return Path(out_root).parent / "input"
+    for root in (Path.home() / "ComfyUI" / "input", Path("/opt/ai/ComfyUI/input")):
+        if root.is_dir():
+            return root
+    return repo_root() / "input"
+
+
+def stage_reference_image(path: str | Path) -> str:
+    """Copy a reference still into Comfy's input tree; return the name LoadImage expects.
+
+    Content-hashed, so repeat runs with the same still copy nothing.
+    """
+    import hashlib
+    import shutil
+
+    src = Path(str(path)).expanduser()
+    if not src.is_file():
+        raise FileNotFoundError(f"Reference image not found: {src}")
+    digest = hashlib.sha256(src.read_bytes()).hexdigest()[:8]
+    safe_name = src.name.replace("\\", "_").replace("/", "_")
+    staged_name = f"{digest}_{safe_name}"
+    dest_dir = resolve_comfy_input_dir() / REFERENCE_STAGE_SUBDIR
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / staged_name
+    if not dest.is_file():
+        shutil.copyfile(src, dest)
+    return f"{REFERENCE_STAGE_SUBDIR}/{staged_name}"
+
+
+_REFERENCE_TITLE_HINTS = ("reference image", "ref sheet", "reference sheet", "start image")
+
+
+def _reference_loader_ids(workflow: dict[str, Any]) -> list[str]:
+    """Titled reference loaders first (in title order), then any remaining LoadImage nodes."""
+    titled: list[str] = []
+    untitled: list[str] = []
+    for nid, node in workflow.items():
+        if not isinstance(node, dict) or str(nid).startswith("_"):
+            continue
+        if str(node.get("class_type") or "") not in ("LoadImage", "ImageLoad"):
+            continue
+        meta = node.get("_meta") if isinstance(node.get("_meta"), dict) else {}
+        title = str(meta.get("title") or "").lower()
+        if any(hint in title for hint in _REFERENCE_TITLE_HINTS):
+            titled.append(str(nid))
+        else:
+            untitled.append(str(nid))
+    titled.sort(key=lambda nid: str((workflow[nid].get("_meta") or {}).get("title") or ""))
+    return titled + untitled
+
+
+def _inject_reference_images(
+    workflow: dict[str, Any],
+    names: str | list[str],
+) -> dict[str, Any]:
+    """Fill reference loaders with staged image names (one per loader, in order)."""
+    name_list = [names] if isinstance(names, str) else list(names)
+    if not name_list:
+        return workflow
+    for nid, name in zip(_reference_loader_ids(workflow), name_list):
+        inputs = workflow[nid].get("inputs")
+        if isinstance(inputs, dict):
+            inputs["image"] = name
+    return workflow
+
 # Default when no profile/env override (see resolve_comparison_timeout_s).
 DEFAULT_COMPARISON_TIMEOUT_S = 1800.0
 
@@ -61,8 +138,16 @@ _SAVE_VIDEO_CLASS_TYPES = frozenset({"SaveVideo", "VHS_VideoCombine"})
 
 
 def _inject_filename_prefix(workflow: dict[str, Any], basename: str) -> dict[str, Any]:
-    """Set Comfy SaveVideo (etc.) prefix to video/{basename} (no extension)."""
-    safe = basename.replace("\\", "_").replace("/", "_").strip()
+    """Set Comfy SaveVideo (etc.) prefix to video/{basename} (no extension).
+
+    A basename may carry forward-slash subfolders (burst runs sort clips into one
+    folder per prompt); each part is sanitized and traversal parts are dropped.
+    """
+    parts = [
+        part.replace("\\", "_").strip()
+        for part in str(basename).split("/")
+    ]
+    safe = "/".join(p for p in parts if p and p not in (".", ".."))
     if not safe:
         return workflow
     prefix = f"video/{safe}"
@@ -425,6 +510,18 @@ def fetch_queue_status(base_url: str | None = None) -> dict[str, Any]:
         resp.raise_for_status()
         data = resp.json()
         return data if isinstance(data, dict) else {}
+
+
+def post_interrupt(base_url: str | None = None) -> bool:
+    """Ask Comfy to abandon the prompt it is executing. True when Comfy accepted."""
+    settings = get_settings()
+    base = (base_url or settings.comfyui_url).rstrip("/")
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.post(f"{base}/interrupt")
+            return resp.status_code < 400
+    except httpx.HTTPError:
+        return False
 
 
 def post_free_memory(base_url: str | None = None) -> dict[str, Any]:
