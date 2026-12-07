@@ -16,6 +16,7 @@
       <button type="button" class="tab" data-tab="film" role="tab" aria-controls="panel-film">Film</button>
       <button type="button" class="tab" data-tab="compare" role="tab" aria-controls="panel-compare">Compare</button>
       <button type="button" class="tab" data-tab="chain" role="tab" aria-controls="panel-chain">Chain</button>
+      <button type="button" class="tab" data-tab="burst" role="tab" aria-controls="panel-burst">Burst</button>
       <button type="button" class="tab" data-tab="merge" role="tab" aria-controls="panel-merge">Merge</button>
       <button type="button" class="tab" data-tab="results" role="tab" aria-controls="panel-results">Results</button>
     </nav>
@@ -375,6 +376,122 @@
         <tbody id="chain-scoring-body"></tbody>
       </table>
       <pre id="chain-scoring-out"></pre>
+    </section>
+  </div>
+
+  <div id="panel-burst" class="tab-panel" role="tabpanel" hidden>
+    <section class="panel">
+      <h2>Burst run (endless prompt queue)</h2>
+      <p class="hint">
+        Runs every prompt line over and over in parallel until you press <strong>Stop</strong>, conditioned on a
+        reference still. Each prompt gets its own clip folder under
+        <code>&lt;comfy output&gt;/video/&lt;run&gt;/pNN_&lt;slug&gt;/</code>, so the team can sort takes prompt by prompt.
+        Takes are round-robin: every prompt gets take N before any gets take N+1. Seeds increment per clip, so no
+        two takes repeat. The run index lives in <code>data/film-projects/bursts/&lt;run&gt;/</code>.
+      </p>
+      <label>
+        Host profile
+        <select id="burst-profile"></select>
+      </label>
+      <label>
+        Candidate
+        <select id="burst-candidate"></select>
+      </label>
+      <label>
+        Prompts (one per line)
+        <textarea id="burst-prompts" rows="8" placeholder="Prompt 1&#10;Prompt 2"></textarea>
+      </label>
+      <label>
+        Reference image path (on this host)
+        <input type="text" id="burst-reference-path" placeholder="/path/to/reference.png" />
+      </label>
+      <label class="file-button">
+        …or upload a reference still
+        <input type="file" id="burst-reference-file" accept=".png,.jpg,.jpeg,.webp" />
+      </label>
+      <details>
+        <summary>Per-prompt reference overrides (optional)</summary>
+        <p class="hint">
+          One <code>pNN=/path/to.png</code> per line (e.g. <code>p03=/refs/rooftop.png</code>). Prompts without an
+          override use the reference above.
+        </p>
+        <textarea id="burst-reference-overrides" rows="3" placeholder="p03=/refs/rooftop.png"></textarea>
+      </details>
+      <label>
+        Base seed
+        <input id="burst-base-seed" type="number" value="101" />
+      </label>
+      <label>
+        Max iterations (blank = until you stop)
+        <input id="burst-max-iterations" type="number" min="1" placeholder="unlimited" />
+      </label>
+      <label>
+        Max clips (blank = until you stop)
+        <input id="burst-max-clips" type="number" min="1" placeholder="unlimited" />
+      </label>
+      <label>
+        Run name (optional)
+        <input type="text" id="burst-display-name" placeholder="master-sort-pass-1" />
+      </label>
+      <label>
+        Stop behavior
+        <select id="burst-stop-mode">
+          <option value="drain">Drain — let in-flight clips finish (recommended)</option>
+          <option value="interrupt">Interrupt — abandon in-flight clips immediately</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button type="button" id="btn-burst-start">Start burst</button>
+        <button type="button" id="btn-burst-stop" disabled>Stop</button>
+        <button type="button" id="btn-burst-refresh">Refresh runs</button>
+      </div>
+      <p id="burst-status" class="hint" role="status" aria-live="polite">Idle.</p>
+      <h3>Per-prompt takes</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Prompt</th>
+            <th>Ok</th>
+            <th>Failed</th>
+            <th>Folder</th>
+            <th>Text</th>
+          </tr>
+        </thead>
+        <tbody id="burst-prompt-grid"></tbody>
+      </table>
+      <h3>Recent clips</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Prompt</th>
+            <th>Take</th>
+            <th>Seed</th>
+            <th>Wall s</th>
+            <th>Ok</th>
+            <th>Path / error</th>
+          </tr>
+        </thead>
+        <tbody id="burst-clip-grid"></tbody>
+      </table>
+      <pre id="burst-out" role="status" aria-live="polite"></pre>
+    </section>
+    <section class="panel">
+      <h2>Burst runs</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Run</th>
+            <th>Status</th>
+            <th>Prompts</th>
+            <th>Ok</th>
+            <th>Failed</th>
+            <th>Clips/hr</th>
+            <th>Updated</th>
+          </tr>
+        </thead>
+        <tbody id="burst-runs-body"></tbody>
+      </table>
     </section>
   </div>
 

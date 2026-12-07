@@ -55,6 +55,9 @@ function setTab(name) {
   if (name === "chain") {
     loadChainTab().catch(console.error);
   }
+  if (name === "burst") {
+    loadBurstTab().catch(console.error);
+  }
   if (name === "merge") {
     loadMergeTab().catch(console.error);
   }
@@ -816,6 +819,257 @@ async function loadMergeTab() {
   await loadSegmentProjects();
 }
 
+let burstJobId = null;
+let burstRunSlug = null;
+let burstPollTimer = null;
+let burstCandidatePicked = false;
+
+async function loadBurstTab() {
+  const profileSel = document.getElementById("burst-profile");
+  if (profileSel && profileSel.options.length === 0) {
+    const data = await fetchJson("/api/profiles");
+    for (const p of data.profiles) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.label;
+      if (p.id === data.default_profile) opt.selected = true;
+      profileSel.appendChild(opt);
+    }
+    profileSel.addEventListener("change", () => {
+      loadBurstCandidates().catch(console.error);
+    });
+  }
+  await Promise.all([loadBurstCandidates(), loadBurstRuns()]);
+}
+
+async function loadBurstCandidates() {
+  const profile = document.getElementById("burst-profile")?.value;
+  const sel = document.getElementById("burst-candidate");
+  if (!profile || !sel) return;
+  const data = await fetchJson(`/api/candidates?profile=${encodeURIComponent(profile)}`);
+  const prev = sel.value;
+  sel.innerHTML = "";
+  for (const c of data.candidates || []) {
+    const opt = document.createElement("option");
+    opt.value = c.id;
+    opt.textContent = `${c.label} (~${c.vram_hint_gb} GB)`;
+    sel.appendChild(opt);
+  }
+  // Burst mode needs a reference-still (I2V) graph, so default to one until the
+  // operator picks something else themselves.
+  const i2v = [...sel.options].find((o) => o.value.includes("i2v"));
+  if (!burstCandidatePicked && i2v) sel.value = i2v.value;
+  else if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  if (!sel.dataset.wired) {
+    sel.dataset.wired = "1";
+    sel.addEventListener("change", () => {
+      burstCandidatePicked = true;
+    });
+  }
+}
+
+function parseBurstOverrides(raw, promptCount) {
+  const overrides = {};
+  for (const line of String(raw || "").split("\n")) {
+    const text = line.trim();
+    if (!text) continue;
+    const match = text.match(/^p?(\d+)\s*[=:]\s*(.+)$/i);
+    if (!match) throw new Error(`Cannot read reference override line: ${text}`);
+    const label = Number(match[1]);
+    if (label < 1 || label > promptCount) {
+      throw new Error(`Override p${match[1]} has no matching prompt line`);
+    }
+    overrides[label - 1] = match[2].trim();
+  }
+  return overrides;
+}
+
+async function uploadBurstReferenceIfPicked() {
+  const input = document.getElementById("burst-reference-file");
+  const file = input?.files?.[0];
+  if (!file) return null;
+  const form = new FormData();
+  form.append("file", file);
+  const data = await fetchJson("/api/film/reference-images", { method: "POST", body: form });
+  const pathField = document.getElementById("burst-reference-path");
+  if (pathField) pathField.value = data.path;
+  input.value = "";
+  return data.path;
+}
+
+function renderBurstDetail(detail) {
+  const manifest = detail.manifest || {};
+  const totals = manifest.totals || {};
+  const status = document.getElementById("burst-status");
+  if (status) {
+    const parts = [
+      `Run ${manifest.run_slug}`,
+      manifest.status,
+      `${totals.clips_ok || 0} ok`,
+      `${totals.clips_failed || 0} failed`,
+      `take ${totals.iterations_started || 0}`,
+      `${manifest.in_flight || 0} in flight`,
+      `${manifest.clips_per_hour || 0} clips/hr`,
+    ];
+    if (manifest.stop_reason) parts.push(`stop: ${manifest.stop_reason}`);
+    if (!manifest.reference_loaders) parts.push("WARNING: workflow has no reference image loader");
+    status.textContent = parts.join(" · ");
+  }
+  const grid = document.getElementById("burst-prompt-grid");
+  if (grid) {
+    grid.innerHTML = "";
+    for (const row of manifest.prompts || []) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${row.label}</td><td>${row.clips_ok}</td><td>${row.clips_failed}</td>` +
+        `<td><code>${row.folder}</code></td><td>${row.text.slice(0, 70)}</td>`;
+      grid.appendChild(tr);
+    }
+  }
+  const clips = document.getElementById("burst-clip-grid");
+  if (clips) {
+    clips.innerHTML = "";
+    for (const clip of detail.recent_clips || []) {
+      const tr = document.createElement("tr");
+      const detailText = clip.ok
+        ? clip.output_path || clip.output_path_comfy || "—"
+        : clip.error || JSON.stringify(clip.comfy_error || {});
+      tr.innerHTML = `<td>${String(clip.recorded_at || "").slice(11, 19)}</td>` +
+        `<td>${clip.prompt_label || ""}</td><td>${clip.iteration ?? ""}</td>` +
+        `<td>${clip.seed ?? ""}</td><td>${clip.wall_seconds ? Number(clip.wall_seconds).toFixed(1) : ""}</td>` +
+        `<td>${clip.ok ? "yes" : "no"}</td><td>${String(detailText).slice(0, 90)}</td>`;
+      clips.appendChild(tr);
+    }
+  }
+}
+
+async function refreshBurstDetail() {
+  if (!burstRunSlug) return;
+  try {
+    const detail = await fetchJson(
+      `/api/film/burst-runs/${encodeURIComponent(burstRunSlug)}?recent_clips=12`,
+    );
+    renderBurstDetail(detail);
+  } catch (err) {
+    // The manifest appears a beat after the job starts; keep polling.
+    console.debug("burst detail not ready", err);
+  }
+}
+
+function setBurstControls(running) {
+  const start = document.getElementById("btn-burst-start");
+  const stop = document.getElementById("btn-burst-stop");
+  if (start) start.disabled = running;
+  if (stop) stop.disabled = !running;
+}
+
+async function loadBurstRuns() {
+  const body = document.getElementById("burst-runs-body");
+  if (!body) return;
+  const data = await fetchJson("/api/film/burst-runs");
+  body.innerHTML = "";
+  for (const run of data.runs || []) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${run.run_slug}</td><td>${run.status || ""}</td><td>${run.prompt_count}</td>` +
+      `<td>${run.clips_ok}</td><td>${run.clips_failed}</td><td>${run.clips_per_hour ?? ""}</td>` +
+      `<td>${String(run.updated_at || "").slice(0, 19)}</td>`;
+    body.appendChild(tr);
+  }
+}
+
+document.getElementById("btn-burst-refresh")?.addEventListener("click", () => {
+  Promise.all([loadBurstRuns(), refreshBurstDetail()]).catch(console.error);
+});
+
+document.getElementById("btn-burst-start")?.addEventListener("click", async () => {
+  const out = document.getElementById("burst-out");
+  const promptLines = String(document.getElementById("burst-prompts")?.value || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!promptLines.length) {
+    out.textContent = "Enter at least one prompt line.";
+    return;
+  }
+  try {
+    const uploaded = await uploadBurstReferenceIfPicked();
+    const referencePath =
+      uploaded || String(document.getElementById("burst-reference-path")?.value || "").trim() || null;
+    const overrides = parseBurstOverrides(
+      document.getElementById("burst-reference-overrides")?.value,
+      promptLines.length,
+    );
+    const maxIterations = Number(document.getElementById("burst-max-iterations")?.value || 0);
+    const maxClips = Number(document.getElementById("burst-max-clips")?.value || 0);
+    const body = {
+      profile: document.getElementById("burst-profile")?.value,
+      candidate_id: document.getElementById("burst-candidate")?.value || null,
+      prompts: promptLines,
+      reference_image: referencePath,
+      per_prompt_reference_images: Object.keys(overrides).length ? overrides : null,
+      base_seed: Number(document.getElementById("burst-base-seed")?.value || 101),
+      max_iterations: maxIterations > 0 ? maxIterations : null,
+      max_clips: maxClips > 0 ? maxClips : null,
+      display_name: String(document.getElementById("burst-display-name")?.value || "").trim() || null,
+      stop_mode: document.getElementById("burst-stop-mode")?.value || "drain",
+    };
+    out.textContent = "Starting burst (ComfyUI must be up)…";
+    const data = await fetchJson("/api/film/burst-run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    burstJobId = data.job_id;
+    burstRunSlug = data.run_slug;
+    setBurstControls(true);
+    out.textContent = JSON.stringify(data, null, 2);
+    if (burstPollTimer) clearInterval(burstPollTimer);
+    burstPollTimer = setInterval(() => {
+      refreshBurstDetail().catch(console.error);
+    }, 5000);
+    await refreshBurstDetail();
+    const job = await pollJobUntilDone(burstJobId, null);
+    if (burstPollTimer) clearInterval(burstPollTimer);
+    burstPollTimer = null;
+    setBurstControls(false);
+    await Promise.all([refreshBurstDetail(), loadBurstRuns()]);
+    if (job.status === "failed") {
+      const status = document.getElementById("burst-status");
+      if (status) status.textContent = `Run failed: ${job.error || "see output below"}`;
+    }
+    out.textContent = JSON.stringify(
+      { job_id: burstJobId, status: job.status, summary: job.result, error: job.error },
+      null,
+      2,
+    );
+  } catch (err) {
+    setBurstControls(false);
+    if (burstPollTimer) clearInterval(burstPollTimer);
+    burstPollTimer = null;
+    out.textContent = String(err);
+  }
+});
+
+document.getElementById("btn-burst-stop")?.addEventListener("click", async () => {
+  if (!burstJobId) return;
+  const out = document.getElementById("burst-out");
+  const stop = document.getElementById("btn-burst-stop");
+  if (stop) stop.disabled = true;
+  try {
+    const data = await fetchJson(`/api/jobs/${encodeURIComponent(burstJobId)}/stop`, {
+      method: "POST",
+    });
+    const mode = document.getElementById("burst-stop-mode")?.value || "drain";
+    out.textContent =
+      mode === "interrupt"
+        ? "Stop requested — abandoning in-flight clips."
+        : "Stop requested — finishing in-flight clips, then the run closes out.";
+    console.debug("stop", data);
+  } catch (err) {
+    out.textContent = String(err);
+    if (stop) stop.disabled = false;
+  }
+});
+
 async function loadSegmentCandidates() {
   const profile = document.getElementById("chain-profile")?.value;
   const sel = document.getElementById("segment-candidate");
@@ -1000,7 +1254,7 @@ async function pollJobUntilDone(jobId, onProgress) {
   for (;;) {
     const job = await fetchJson(`/api/jobs/${encodeURIComponent(jobId)}`);
     if (onProgress) onProgress(job);
-    if (job.status === "completed" || job.status === "failed") {
+    if (job.status === "completed" || job.status === "failed" || job.status === "stopped") {
       return job;
     }
     await sleep(2000);

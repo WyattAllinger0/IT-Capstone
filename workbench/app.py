@@ -6,7 +6,7 @@ from typing import Any, Optional
 import httpx
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -15,8 +15,14 @@ from film_pipeline import comfy_client, comparison, jobs, ollama_client, prompti
 from film_pipeline.agent import FilmController, OllamaUnavailableError
 from film_pipeline.comparison import ComfyUnavailableError, comparison_execution_meta
 from film_pipeline.ledger import emit, emit_human_effort
-from film_pipeline.profiles import candidates_for_profile, load_profiles, tiers_for_profile
-from film_pipeline import segment_run
+from film_pipeline.profiles import (
+    burst_defaults_for_profile,
+    candidates_for_profile,
+    load_profiles,
+    tiers_for_profile,
+)
+from film_pipeline import burst_run, segment_run
+from film_pipeline.burst_run import BurstRunError
 from film_pipeline.segment_manifest import (
     SegmentResumeError,
     list_segment_projects,
@@ -179,6 +185,20 @@ class SegmentRunRequest(BaseModel):
     display_name: Optional[str] = None
 
 
+class BurstRunRequest(BaseModel):
+    profile: str
+    candidate_id: Optional[str] = None
+    prompts: list[str] = Field(min_length=1)
+    reference_image: Optional[str] = None
+    per_prompt_reference_images: Optional[dict[int, str]] = None
+    base_seed: int = Field(default=101)
+    max_iterations: Optional[int] = Field(default=None, ge=1)
+    max_clips: Optional[int] = Field(default=None, ge=1)
+    run_slug: Optional[str] = None
+    display_name: Optional[str] = None
+    stop_mode: Optional[str] = None
+
+
 class FilmMergeRequest(BaseModel):
     clips: list[str] = Field(min_length=2, max_length=64)
     output_name: Optional[str] = None
@@ -294,6 +314,137 @@ def api_film_segment_project_get(project_id: str) -> dict[str, Any]:
         "manifest": manifest,
         "summary": manifest_segment_summary(manifest),
     }
+
+
+REFERENCE_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def _multipart_available() -> bool:
+    for module in ("python_multipart", "multipart"):
+        try:
+            __import__(module)
+            return True
+        except ImportError:
+            continue
+    return False
+
+
+def _store_reference_image(filename: str | None, payload: bytes) -> dict[str, Any]:
+    name = Path(filename or "reference.png").name
+    if Path(name).suffix.lower() not in REFERENCE_IMAGE_SUFFIXES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Reference image must be one of: {sorted(REFERENCE_IMAGE_SUFFIXES)}",
+        )
+    dest_dir = projects_root().parent / "film-refs"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    dest = dest_dir / f"{stamp}_{name}"
+    dest.write_bytes(payload)
+    return {"path": str(dest), "filename": dest.name}
+
+
+# Upload is convenience only: a burst run also accepts a path typed by the operator,
+# so the app still boots where python-multipart is not installed yet.
+if _multipart_available():
+
+    @app.post("/api/film/reference-images")
+    async def api_film_reference_image_upload(
+        file: UploadFile = File(...),
+    ) -> dict[str, Any]:
+        """Store a reference still on the Workbench host so a burst run can point at it."""
+        return _store_reference_image(file.filename, await file.read())
+
+else:
+
+    @app.post("/api/film/reference-images")
+    def api_film_reference_image_upload_unavailable() -> dict[str, Any]:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Reference image upload needs python-multipart: "
+                "pip install -r requirements.txt (or pass reference_image as a path)"
+            ),
+        )
+
+
+@app.post("/api/film/burst-run")
+def api_film_burst_run(body: BurstRunRequest) -> dict[str, Any]:
+    defaults = burst_defaults_for_profile(body.profile)
+    candidate_id = body.candidate_id or defaults.get("candidate_id")
+    if not candidate_id:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"No candidate_id given and profile {body.profile!r} has no "
+                "burst_defaults.candidate_id"
+            ),
+        )
+    stop_mode = body.stop_mode or defaults.get("stop_mode") or "drain"
+    if stop_mode not in ("drain", "interrupt"):
+        raise HTTPException(status_code=400, detail="stop_mode must be drain or interrupt")
+
+    # Validate before the job starts so bad input is a 400, not a failed job.
+    try:
+        burst_run.build_prompt_specs(body.prompts)
+        burst_run.validate_candidate(body.profile, candidate_id)
+        run_slug = body.run_slug or burst_run.default_run_slug(body.display_name)
+        burst_run.validate_run_slug(run_slug)
+    except BurstRunError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    job_id = jobs.create_job(
+        kind="burst_run",
+        meta={
+            "profile": body.profile,
+            "candidate_id": candidate_id,
+            "prompt_count": len(body.prompts),
+            "stop_mode": stop_mode,
+            "run_slug": run_slug,
+        },
+    )
+    stop_event = jobs.cancel_event(job_id)
+
+    def _execute() -> dict[str, Any]:
+        return burst_run.run_burst_loop(
+            profile=body.profile,
+            candidate_id=candidate_id,
+            prompt_texts=body.prompts,
+            reference_image=body.reference_image,
+            per_prompt_reference_images=body.per_prompt_reference_images,
+            base_seed=body.base_seed,
+            max_iterations=body.max_iterations,
+            max_clips=body.max_clips,
+            run_slug=run_slug,
+            display_name=body.display_name,
+            job_id=job_id,
+            stop_event=stop_event,
+            stop_mode=stop_mode,  # type: ignore[arg-type]
+        )
+
+    jobs.run_in_background(job_id, _execute)
+    return {
+        "job_id": job_id,
+        "status": "running",
+        "candidate_id": candidate_id,
+        "stop_mode": stop_mode,
+        "run_slug": run_slug,
+    }
+
+
+@app.get("/api/film/burst-runs")
+def api_film_burst_runs_list() -> dict[str, Any]:
+    return {"runs": burst_run.list_burst_runs()}
+
+
+@app.get("/api/film/burst-runs/{run_slug}")
+def api_film_burst_run_get(run_slug: str, recent_clips: int = 12) -> dict[str, Any]:
+    try:
+        return burst_run.burst_run_detail(run_slug, recent_clips=max(1, recent_clips))
+    except BurstRunError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.post("/api/film/merge")
@@ -533,6 +684,19 @@ def api_job_status(job_id: str) -> dict[str, Any]:
     if not job:
         raise HTTPException(status_code=404, detail=f"Unknown job: {job_id}")
     return job
+
+
+@app.post("/api/jobs/{job_id}/stop")
+def api_job_stop(job_id: str) -> dict[str, Any]:
+    job = jobs.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Unknown job: {job_id}")
+    requested = jobs.request_cancel(job_id)
+    return {
+        "job_id": job_id,
+        "stop_requested": requested,
+        "status": (jobs.get_job(job_id) or {}).get("status"),
+    }
 
 
 def _film_http_errors(exc: Exception) -> HTTPException:

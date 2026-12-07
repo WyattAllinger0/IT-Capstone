@@ -1,0 +1,50 @@
+{
+  "1": {
+    "inputs": {
+      "text": "PLACEHOLDER — replace with Comfy API export (Wan 2.2 14B I2V + reference still).",
+      "clip": [
+        "2",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "CLIP Text Encode (Positive Prompt)"
+    }
+  },
+  "2": {
+    "inputs": {},
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "CLIP placeholder"
+    }
+  },
+  "3": {
+    "inputs": {
+      "image": ""
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Reference Image"
+    }
+  },
+  "4": {
+    "inputs": {
+      "start_image": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "WanImageToVideo",
+    "_meta": {
+      "title": "WanImageToVideo"
+    }
+  },
+  "5": {
+    "inputs": {},
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save Video"
+    }
+  }
+}

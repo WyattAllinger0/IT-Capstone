@@ -2,6 +2,7 @@
 # Copy finished Comfy MP4s into Mizzou OneDrive for team sync (leave source in place for segment chain).
 # Watch: /opt/ai/ComfyUI/output (includes output/video/ from Workbench prefix).
 # Dest:  ~/OneDrive/IT Capstone/team-output/video
+# Subfolders under output/video (burst runs write one folder per prompt) are mirrored into DEST.
 #
 #   sudo apt install -y inotify-tools
 #   bash scripts/watch-clips-to-onedrive.sh
@@ -31,7 +32,20 @@ inotifywait -m -r -e close_write -e moved_to --format '%w%f' "${STAGING_ROOT}" |
   if [ ! -f "${filepath}" ]; then
     continue
   fi
-  base=$(basename "${filepath}")
-  echo "Copying ${base} -> OneDrive..."
-  cp -f "${filepath}" "${DEST}/${base}"
+  # Mirror the path under STAGING_ROOT so burst per-prompt folders stay separated.
+  rel="${filepath#${STAGING_ROOT}/}"
+  reldir=$(dirname "${rel}")
+  case "${reldir}" in
+    .|video) subdir="" ;;
+    video/*) subdir="${reldir#video/}" ;;
+    *) subdir="${reldir}" ;;
+  esac
+  if [ -n "${subdir}" ]; then
+    target_dir="${DEST}/${subdir}"
+  else
+    target_dir="${DEST}"
+  fi
+  mkdir -p "${target_dir}"
+  echo "Copying ${rel} -> OneDrive..."
+  cp -f "${filepath}" "${target_dir}/$(basename "${rel}")"
 done

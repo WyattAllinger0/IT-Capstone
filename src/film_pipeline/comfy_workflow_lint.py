@@ -39,6 +39,27 @@ def lint_compare_smoke(path: Path) -> list[str]:
     return errs
 
 
+def lint_wan22_reference_burst(path: Path) -> list[str]:
+    """Burst I2V export: prompt, save, and a LoadImage Workbench can fill per clip."""
+    errs = lint_compare_smoke(path)
+    if not path.is_file():
+        return errs
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    has_reference_loader = False
+    for node in _node_iter(data):
+        if str(node.get("class_type") or "") not in ("LoadImage", "ImageLoad"):
+            continue
+        meta = node.get("_meta") if isinstance(node.get("_meta"), dict) else {}
+        title = str(meta.get("title") or "").lower()
+        if "reference image" in title or "start image" in title:
+            has_reference_loader = True
+    if not has_reference_loader:
+        errs.append(
+            f"{path.name}: no LoadImage titled Reference Image (burst reference inject)"
+        )
+    return errs
+
+
 def lint_wan22_fmlf_chain(path: Path) -> list[str]:
     """Chain I2V export using WanMultiFrameRefToVideo + injectable Tail ReferenceVideo."""
     errs = lint_compare_smoke(path)

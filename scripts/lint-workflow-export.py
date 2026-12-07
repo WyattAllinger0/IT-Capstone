@@ -11,6 +11,7 @@ sys.path.insert(0, str(REPO / "src"))
 from film_pipeline.comfy_workflow_lint import (  # noqa: E402
     lint_compare_smoke,
     lint_wan22_fmlf_chain,
+    lint_wan22_reference_burst,
 )
 
 WORKFLOWS_SMOKE = [
@@ -18,8 +19,9 @@ WORKFLOWS_SMOKE = [
     REPO / "workflows/wan22/ti2v_5b_smoke.json",
 ]
 
-# Optional Wan 14B FMLF chain export — placeholder until operator replaces with real Comfy export
+# Optional Wan 14B exports — placeholders until operator replaces with real Comfy exports
 FMLF_CHAIN = REPO / "workflows/wan22/i2v_14b_fmlf_chain.json"
+REFERENCE_BURST = REPO / "workflows/wan22/i2v_14b_reference.json"
 
 
 def main() -> int:
@@ -31,6 +33,14 @@ def main() -> int:
     else:
         print(
             f"skip: {FMLF_CHAIN.name} not present yet (export on Spark, see wan22-chain-workflow-workbook.md Part 2c)",
+            file=sys.stderr,
+        )
+    if REFERENCE_BURST.is_file():
+        all_errs.extend(lint_wan22_reference_burst(REFERENCE_BURST))
+    else:
+        print(
+            f"skip: {REFERENCE_BURST.name} not present yet "
+            "(export on Spark, see wan22-reference-burst-workflow.md)",
             file=sys.stderr,
         )
     if all_errs:
