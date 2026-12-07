@@ -22,6 +22,7 @@ WORKFLOWS_SMOKE = [
 # Optional Wan 14B exports — placeholders until operator replaces with real Comfy exports
 FMLF_CHAIN = REPO / "workflows/wan22/i2v_14b_fmlf_chain.json"
 REFERENCE_BURST = REPO / "workflows/wan22/i2v_14b_reference.json"
+T2V_PRODUCTION = REPO / "workflows/wan22/t2v_14b_production.json"
 
 
 def main() -> int:
@@ -41,6 +42,14 @@ def main() -> int:
         print(
             f"skip: {REFERENCE_BURST.name} not present yet "
             "(export on Spark, see wan22-reference-burst-workflow.md)",
+            file=sys.stderr,
+        )
+    if T2V_PRODUCTION.is_file():
+        all_errs.extend(lint_compare_smoke(T2V_PRODUCTION))
+    else:
+        print(
+            f"skip: {T2V_PRODUCTION.name} not present yet "
+            "(export on Spark, see wan22-burst-t2v-workflow.md)",
             file=sys.stderr,
         )
     if all_errs:

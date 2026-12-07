@@ -22,7 +22,7 @@ from film_pipeline.profiles import (
     tiers_for_profile,
 )
 from film_pipeline import burst_run, segment_run
-from film_pipeline.burst_run import BurstRunError
+from film_pipeline.burst_run import BurstRunError, burst_conditioning_mode
 from film_pipeline.segment_manifest import (
     SegmentResumeError,
     list_segment_projects,
@@ -366,6 +366,20 @@ else:
                 "pip install -r requirements.txt (or pass reference_image as a path)"
             ),
         )
+
+
+@app.get("/api/film/burst-defaults")
+def api_film_burst_defaults(profile: str) -> dict[str, Any]:
+    defaults = burst_defaults_for_profile(profile)
+    candidate_id = defaults.get("candidate_id")
+    conditioning = burst_conditioning_mode(candidate_id) if candidate_id else "t2v"
+    return {
+        "profile": profile,
+        "candidate_id": candidate_id,
+        "stop_mode": defaults.get("stop_mode") or "drain",
+        "conditioning": conditioning,
+        "reference_image_required": conditioning == "i2v_ref",
+    }
 
 
 @app.post("/api/film/burst-run")

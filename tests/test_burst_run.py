@@ -24,7 +24,7 @@ def clear_settings_cache() -> None:
 @pytest.fixture
 def burst_env(monkeypatch, tmp_path: Path):
     """Burst loop wired to a fake Comfy that records every call."""
-    workflow = repo_root() / "workflows/wan22/i2v_14b_reference.json"
+    workflow = repo_root() / "workflows/wan22/t2v_14b_production.json"
     monkeypatch.setattr(burst_run, "bursts_root", lambda: tmp_path / "bursts")
     monkeypatch.setattr(burst_run, "comfy_preflight_ok", lambda *a, **k: True)
     monkeypatch.setattr(burst_run, "validate_candidate", lambda *a, **k: None)
@@ -61,7 +61,7 @@ def burst_env(monkeypatch, tmp_path: Path):
 def _run(**overrides):
     params = {
         "profile": "spark",
-        "candidate_id": "wan22_14b_i2v",
+        "candidate_id": "wan22_14b",
         "prompt_texts": PROMPTS,
         "base_seed": 500,
         "max_iterations": 2,
@@ -230,6 +230,24 @@ def test_comfy_error_status_counts_as_failure(burst_env, monkeypatch) -> None:
     assert summary["totals"]["clips_failed"] == 2
 
 
+def test_t2v_ignores_reference_paths(burst_env, tmp_path) -> None:
+    ref = tmp_path / "anchor.png"
+    ref.write_bytes(b"anchor-bytes")
+    summary = _run(
+        max_iterations=1,
+        reference_image=str(ref),
+        per_prompt_reference_images={0: str(ref)},
+    )
+    assert summary["conditioning"] == "t2v"
+    assert summary["reference_ignored"] is True
+    assert summary["reference_image_staged"] is None
+
+
+def test_burst_conditioning_mode() -> None:
+    assert burst_run.burst_conditioning_mode("wan22_14b") == "t2v"
+    assert burst_run.burst_conditioning_mode("wan22_14b_i2v") == "i2v_ref"
+
+
 def test_reference_image_is_staged_and_injected(burst_env, monkeypatch, tmp_path) -> None:
     calls, _ = burst_env
     ref = tmp_path / "anchor.png"
@@ -237,8 +255,11 @@ def test_reference_image_is_staged_and_injected(burst_env, monkeypatch, tmp_path
     override = tmp_path / "rooftop.png"
     override.write_bytes(b"rooftop-bytes")
     monkeypatch.setenv("COMFY_INPUT_DIR", str(tmp_path / "comfy-input"))
+    i2v_wf = repo_root() / "workflows/wan22/i2v_14b_reference.json"
+    monkeypatch.setattr(burst_run, "workflow_path_for_candidate", lambda _cid: i2v_wf)
 
     summary = _run(
+        candidate_id="wan22_14b_i2v",
         max_iterations=1,
         reference_image=str(ref),
         per_prompt_reference_images={1: str(override)},
@@ -263,7 +284,11 @@ def test_reference_override_for_unknown_prompt_is_rejected(burst_env, tmp_path) 
     ref = tmp_path / "anchor.png"
     ref.write_bytes(b"x")
     with pytest.raises(burst_run.BurstRunError):
-        _run(max_iterations=1, per_prompt_reference_images={9: str(ref)})
+        _run(
+            candidate_id="wan22_14b_i2v",
+            max_iterations=1,
+            per_prompt_reference_images={9: str(ref)},
+        )
 
 
 def test_invalid_run_slug_is_rejected() -> None:
@@ -291,7 +316,7 @@ def test_burst_run_endpoint_starts_a_job(monkeypatch) -> None:
     assert resp.status_code == 200
     body = resp.json()
     # candidate_id and stop_mode come from spark.yaml burst_defaults.
-    assert body["candidate_id"] == "wan22_14b_i2v"
+    assert body["candidate_id"] == "wan22_14b"
     assert body["stop_mode"] == "drain"
     assert body["run_slug"].startswith("burst_")
 
@@ -319,6 +344,20 @@ def test_burst_run_endpoint_requires_a_candidate_somewhere() -> None:
     resp = client.post("/api/film/burst-run", json={"profile": "mac", "prompts": PROMPTS})
     assert resp.status_code == 400
     assert "burst_defaults" in resp.json()["detail"]
+
+
+def test_burst_defaults_endpoint() -> None:
+    from fastapi.testclient import TestClient
+
+    from workbench.app import app
+
+    client = TestClient(app)
+    resp = client.get("/api/film/burst-defaults?profile=spark")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["candidate_id"] == "wan22_14b"
+    assert body["conditioning"] == "t2v"
+    assert body["reference_image_required"] is False
 
 
 def test_burst_detail_endpoint_404s_for_unknown_run(burst_env) -> None:

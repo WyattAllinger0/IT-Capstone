@@ -88,13 +88,13 @@ Long unattended batches on Spark (or any GPU host):
 
 ### Burst runs (Burst tab)
 
-Workflow export and operator guide: [wan22-reference-burst-workflow.md](./wan22-reference-burst-workflow.md).
+Default workflow: [wan22-burst-t2v-workflow.md](./wan22-burst-t2v-workflow.md) (Wan 2.2 **T2V** 14B, text-only — story beats / scene changes). Optional hero-still burst: [wan22-reference-burst-workflow.md](./wan22-reference-burst-workflow.md) (`wan22_14b_i2v`).
 
-The **Burst** tab (top nav, after Chain) loops a prompt queue **until you press Stop**, conditioned on a reference still, for building a pile of takes to sort.
+The **Burst** tab loops a prompt queue **until you press Stop**, for building a pile of takes to sort per prompt line.
 
 - **Takes are round-robin:** every prompt gets take N before any gets take N+1, so stopping leaves the prompts even. Seeds are `base_seed + clip ordinal`, so no take repeats.
 - **One folder per prompt:** clips land in `<comfy output>/video/<run>/pNN_<slug>/`; the run index (manifest, per-prompt `clips.jsonl`, prompt text map) is under `data/film-projects/bursts/<run>/`.
-- **Reference still becomes frame 0** — Workbench stages it into Comfy's input folder (`COMFY_INPUT_DIR`) and fills the `LoadImage` titled `Reference Image`. Per-prompt overrides are optional.
+- **Default (Spark):** candidate **`wan22_14b`** — each clip is **T2V from prompt text only**; reference fields are ignored. Use **`wan22_14b_i2v`** only when you want every take locked to one hero still.
 - **Stop behavior:** `drain` lets in-flight clips finish (default), `interrupt` abandons them. Stop is `POST /api/jobs/{job_id}/stop`; closing the browser does not stop a run.
 - **Safety rails:** optional `max_iterations` / `max_clips` caps, and the run aborts itself after 6 consecutive failures.
 - Events use `prompt_set_id: burst_run` with `burst_run_id`, `prompt_index`, and `iteration`, so burst takes appear in Usage and the Phase 1 CSV.
