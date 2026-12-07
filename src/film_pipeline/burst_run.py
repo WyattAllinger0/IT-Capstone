@@ -27,6 +27,7 @@ from film_pipeline.comfy_client import (
     stage_reference_image,
 )
 from film_pipeline.comfy_pool import (
+    abort_comfy_url_assignment,
     admission_gate_for_profile,
     comparison_worker_count,
     comfy_preflight_ok,
@@ -350,7 +351,7 @@ def run_burst_loop(
             "recorded_at": _now_iso(),
         }
         ref_name = per_prompt_refs.get(spec["index"], default_ref)
-        comfy_url = resolve_comfy_url(profile, candidate_id, strategy="least_busy")
+        comfy_url: str | None = None
         token: str | None = None
         if gate is not None:
             token = gate.acquire(estimate_job_gb(profile, candidate_id))
@@ -358,6 +359,7 @@ def run_burst_loop(
             workflow = load_workflow_path(workflow_path)
             if conditioning == "i2v_ref" and ref_name:
                 workflow = _inject_reference_images(workflow, ref_name)
+            comfy_url = resolve_comfy_url(profile, candidate_id, strategy="least_busy")
             with url_lock(comfy_url):
                 result = comfy_client.generate_for_candidate_with_workflow(
                     candidate_id,
@@ -387,6 +389,8 @@ def run_burst_loop(
             OSError,
             ValueError,
         ) as exc:
+            if comfy_url:
+                abort_comfy_url_assignment(comfy_url)
             detail = str(exc)
             if isinstance(exc, httpx.HTTPStatusError):
                 detail = (

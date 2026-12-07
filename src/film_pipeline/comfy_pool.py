@@ -95,9 +95,10 @@ def _least_busy_url(urls: list[str]) -> str:
     if not normalized:
         return get_settings().comfyui_url.rstrip("/")
     global _pick_rr_counter
+    remote_depth = {url: _queue_depth(url) for url in normalized}
     with _pick_guard:
         scored = [
-            (url, _queue_depth(url) + _pending_assignments.get(url, 0))
+            (url, remote_depth[url] + _pending_assignments.get(url, 0))
             for url in normalized
         ]
         min_depth = min(depth for _, depth in scored)
@@ -124,7 +125,15 @@ def note_comfy_url_queued(base_url: str) -> None:
 
 def abort_comfy_url_assignment(base_url: str) -> None:
     """Drop a reservation when the job never reached Comfy's queue."""
-    note_comfy_url_queued(base_url)
+    key = base_url.rstrip("/")
+    with _pick_guard:
+        pending = _pending_assignments.get(key, 0)
+        if pending <= 0:
+            return
+        if pending <= 1:
+            _pending_assignments.pop(key, None)
+        else:
+            _pending_assignments[key] = pending - 1
 
 
 def admission_gate_for_profile(profile_id: str) -> MemoryAdmissionGate | None:
