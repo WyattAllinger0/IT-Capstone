@@ -23,6 +23,9 @@ _admission_gates_guard = threading.Lock()
 _queue_depth_cache: dict[str, tuple[float, int]] = {}
 _queue_depth_guard = threading.Lock()
 _QUEUE_CACHE_TTL_S = 3.0
+_pick_guard = threading.Lock()
+_pending_assignments: dict[str, int] = {}
+_pick_rr_counter = 0
 
 
 def url_lock(base_url: str) -> threading.Lock:
@@ -81,8 +84,47 @@ def _queue_depth(base_url: str) -> int:
 
 
 def _least_busy_url(urls: list[str]) -> str:
-    normalized = [u.rstrip("/") for u in urls]
-    return min(normalized, key=_queue_depth)
+    """Pick a pool URL by queue depth plus in-process reservations.
+
+    Concurrent burst/compare workers often resolve a host before Comfy's queue
+    reflects the job. Without pending reservations, ties at depth 0 all collapse
+    to the same lexicographic URL. Reservations are released once the prompt is
+    queued (or aborted on submit failure).
+    """
+    normalized = sorted({u.rstrip("/") for u in urls})
+    if not normalized:
+        return get_settings().comfyui_url.rstrip("/")
+    global _pick_rr_counter
+    with _pick_guard:
+        scored = [
+            (url, _queue_depth(url) + _pending_assignments.get(url, 0))
+            for url in normalized
+        ]
+        min_depth = min(depth for _, depth in scored)
+        tied = [url for url, depth in scored if depth == min_depth]
+        if len(tied) == 1:
+            chosen = tied[0]
+        else:
+            chosen = tied[_pick_rr_counter % len(tied)]
+            _pick_rr_counter += 1
+        _pending_assignments[chosen] = _pending_assignments.get(chosen, 0) + 1
+        return chosen
+
+
+def note_comfy_url_queued(base_url: str) -> None:
+    """Comfy accepted the prompt; local reservation is visible in the remote queue."""
+    key = base_url.rstrip("/")
+    with _pick_guard:
+        pending = _pending_assignments.get(key, 0)
+        if pending <= 1:
+            _pending_assignments.pop(key, None)
+        else:
+            _pending_assignments[key] = pending - 1
+
+
+def abort_comfy_url_assignment(base_url: str) -> None:
+    """Drop a reservation when the job never reached Comfy's queue."""
+    note_comfy_url_queued(base_url)
 
 
 def admission_gate_for_profile(profile_id: str) -> MemoryAdmissionGate | None:
@@ -99,9 +141,14 @@ def admission_gate_for_profile(profile_id: str) -> MemoryAdmissionGate | None:
 
 def pool_reachable_for_candidates(profile_id: str, candidate_ids: list[str]) -> bool:
     for cid in candidate_ids:
-        url = resolve_comfy_url(profile_id, cid, strategy="fixed")
-        if not _ping_url(url):
-            return False
+        instances = _instances_for_candidate(profile_id, cid)
+        if not instances:
+            if not _ping_url(get_settings().comfyui_url.rstrip("/")):
+                return False
+            continue
+        for inst in instances:
+            if not _ping_url(inst.url):
+                return False
     return True
 
 
