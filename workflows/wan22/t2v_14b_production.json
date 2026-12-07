@@ -1,0 +1,50 @@
+{
+  "1": {
+    "inputs": {
+      "text": "PLACEHOLDER — replace with Comfy API export (Wan 2.2 14B Text-to-Video).",
+      "clip": [
+        "2",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "CLIP Text Encode (Positive Prompt)"
+    }
+  },
+  "2": {
+    "inputs": {},
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "CLIP placeholder"
+    }
+  },
+  "3": {
+    "inputs": {},
+    "class_type": "EmptyHunyuanLatentVideo",
+    "_meta": {
+      "title": "Empty latent (placeholder)"
+    }
+  },
+  "4": {
+    "inputs": {},
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "UNET placeholder"
+    }
+  },
+  "5": {
+    "inputs": {},
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "VAE placeholder"
+    }
+  },
+  "6": {
+    "inputs": {},
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save Video"
+    }
+  }
+}

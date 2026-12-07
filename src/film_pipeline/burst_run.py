@@ -118,6 +118,11 @@ def _append_jsonl(path: Path, row: dict[str, Any]) -> None:
         handle.write(json.dumps(row, default=str) + "\n")
 
 
+def burst_conditioning_mode(candidate_id: str) -> str:
+    """t2v: prompt only. i2v_ref: optional reference still via wan22_14b_i2v workflow."""
+    return "i2v_ref" if candidate_id.endswith("_i2v") else "t2v"
+
+
 def validate_candidate(profile: str, candidate_id: str) -> None:
     allowed = {c.id for c in candidates_for_profile(profile)}
     if candidate_id not in allowed:
@@ -208,13 +213,25 @@ def run_burst_loop(
     run_dir.mkdir(parents=True, exist_ok=True)
     manifest_file = run_dir / "manifest.json"
 
-    default_ref, per_prompt_refs = _stage_references(
-        reference_image, per_prompt_reference_images, specs
-    )
+    conditioning = burst_conditioning_mode(candidate_id)
+    if conditioning == "t2v" and (
+        reference_image or per_prompt_reference_images
+    ):
+        default_ref, per_prompt_refs = None, {}
+        reference_ignored = True
+    else:
+        reference_ignored = False
+        default_ref, per_prompt_refs = _stage_references(
+            reference_image, per_prompt_reference_images, specs
+        )
 
     workflow_path = workflow_path_for_candidate(candidate_id)
     base_workflow = load_workflow_path(workflow_path)
-    reference_loaders = len(comfy_client._reference_loader_ids(base_workflow))
+    reference_loaders = (
+        len(comfy_client._reference_loader_ids(base_workflow))
+        if conditioning == "i2v_ref"
+        else 0
+    )
     try:
         workflow_rel = str(workflow_path.relative_to(repo_root()))
     except ValueError:
@@ -244,6 +261,8 @@ def run_burst_loop(
         "job_id": job_id,
         "profile": profile,
         "candidate_id": candidate_id,
+        "conditioning": conditioning,
+        "reference_ignored": reference_ignored,
         "workflow": workflow_rel,
         "base_seed": base_seed,
         "workers": workers,
@@ -337,7 +356,7 @@ def run_burst_loop(
             token = gate.acquire(estimate_job_gb(profile, candidate_id))
         try:
             workflow = load_workflow_path(workflow_path)
-            if ref_name:
+            if conditioning == "i2v_ref" and ref_name:
                 workflow = _inject_reference_images(workflow, ref_name)
             with url_lock(comfy_url):
                 result = comfy_client.generate_for_candidate_with_workflow(
@@ -492,6 +511,8 @@ def run_burst_loop(
         "workflow": workflow_rel,
         "reference_image_staged": default_ref,
         "reference_loaders": reference_loaders,
+        "conditioning": conditioning,
+        "reference_ignored": reference_ignored,
         "prompt_count": len(specs),
         "status": manifest["status"],
         "stop_reason": stop_reason,

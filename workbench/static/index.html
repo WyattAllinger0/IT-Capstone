@@ -383,11 +383,16 @@
     <section class="panel">
       <h2>Burst run (endless prompt queue)</h2>
       <p class="hint">
-        Runs every prompt line over and over in parallel until you press <strong>Stop</strong>, conditioned on a
-        reference still. Each prompt gets its own clip folder under
-        <code>&lt;comfy output&gt;/video/&lt;run&gt;/pNN_&lt;slug&gt;/</code>, so the team can sort takes prompt by prompt.
-        Takes are round-robin: every prompt gets take N before any gets take N+1. Seeds increment per clip, so no
-        two takes repeat. The run index lives in <code>data/film-projects/bursts/&lt;run&gt;/</code>.
+        Runs every prompt line over and over in parallel until you press <strong>Stop</strong>. Default on Spark is
+        <strong>Wan 2.2 T2V 14B</strong> (text only — good for changing scenes and story beats). Each prompt gets its
+        own clip folder under
+        <code>&lt;comfy output&gt;/video/&lt;run&gt;/pNN_&lt;slug&gt;/</code>.
+        Takes are round-robin; seeds increment per clip. Index:
+        <code>data/film-projects/bursts/&lt;run&gt;/</code>.
+      </p>
+      <p id="burst-t2v-hint" class="hint" hidden>
+        T2V mode: no reference image. Each prompt is generated from text only. Pick candidate
+        <code>wan22_14b_i2v</code> only if you need a locked hero still.
       </p>
       <label>
         Host profile
@@ -401,22 +406,23 @@
         Prompts (one per line)
         <textarea id="burst-prompts" rows="8" placeholder="Prompt 1&#10;Prompt 2"></textarea>
       </label>
-      <label>
-        Reference image path (on this host)
-        <input type="text" id="burst-reference-path" placeholder="/path/to/reference.png" />
-      </label>
-      <label class="file-button">
-        …or upload a reference still
-        <input type="file" id="burst-reference-file" accept=".png,.jpg,.jpeg,.webp" />
-      </label>
-      <details>
-        <summary>Per-prompt reference overrides (optional)</summary>
-        <p class="hint">
-          One <code>pNN=/path/to.png</code> per line (e.g. <code>p03=/refs/rooftop.png</code>). Prompts without an
-          override use the reference above.
-        </p>
-        <textarea id="burst-reference-overrides" rows="3" placeholder="p03=/refs/rooftop.png"></textarea>
-      </details>
+      <div id="burst-reference-block">
+        <label>
+          Reference image path (I2V only)
+          <input type="text" id="burst-reference-path" placeholder="/path/to/reference.png" />
+        </label>
+        <label class="file-button">
+          …or upload a reference still (I2V only)
+          <input type="file" id="burst-reference-file" accept=".png,.jpg,.jpeg,.webp" />
+        </label>
+        <details>
+          <summary>Per-prompt reference overrides (I2V only)</summary>
+          <p class="hint">
+            One <code>pNN=/path/to.png</code> per line. Ignored when candidate is <code>wan22_14b</code> (T2V).
+          </p>
+          <textarea id="burst-reference-overrides" rows="3" placeholder="p03=/refs/rooftop.png"></textarea>
+        </details>
+      </div>
       <label>
         Base seed
         <input id="burst-base-seed" type="number" value="101" />

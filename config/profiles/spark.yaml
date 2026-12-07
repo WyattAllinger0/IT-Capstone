@@ -36,7 +36,8 @@ segment_defaults:
   # Export on Spark — see docs/runbooks/wan22-chain-workflow-workbook.md Part 2c (FMLF)
   chain_i2v_workflow: workflows/wan22/i2v_14b_fmlf_chain.json
 
-# Burst mode — endless prompt queue, see docs/runbooks/wan22-reference-burst-workflow.md
+# Burst mode — text-only prompts, no reference still (story beats / scene changes)
+# See docs/runbooks/wan22-burst-t2v-workflow.md (optional I2V: wan22-reference-burst-workflow.md)
 burst_defaults:
-  candidate_id: wan22_14b_i2v
+  candidate_id: wan22_14b
   stop_mode: drain

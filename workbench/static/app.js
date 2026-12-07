@@ -846,7 +846,10 @@ async function loadBurstCandidates() {
   const profile = document.getElementById("burst-profile")?.value;
   const sel = document.getElementById("burst-candidate");
   if (!profile || !sel) return;
-  const data = await fetchJson(`/api/candidates?profile=${encodeURIComponent(profile)}`);
+  const [data, defaults] = await Promise.all([
+    fetchJson(`/api/candidates?profile=${encodeURIComponent(profile)}`),
+    fetchJson(`/api/film/burst-defaults?profile=${encodeURIComponent(profile)}`).catch(() => ({})),
+  ]);
   const prev = sel.value;
   sel.innerHTML = "";
   for (const c of data.candidates || []) {
@@ -855,17 +858,26 @@ async function loadBurstCandidates() {
     opt.textContent = `${c.label} (~${c.vram_hint_gb} GB)`;
     sel.appendChild(opt);
   }
-  // Burst mode needs a reference-still (I2V) graph, so default to one until the
-  // operator picks something else themselves.
-  const i2v = [...sel.options].find((o) => o.value.includes("i2v"));
-  if (!burstCandidatePicked && i2v) sel.value = i2v.value;
-  else if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  const defaultId = defaults.candidate_id || "wan22_14b";
+  if (!burstCandidatePicked && [...sel.options].some((o) => o.value === defaultId)) {
+    sel.value = defaultId;
+  } else if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  toggleBurstReferenceUi(defaults.conditioning !== "i2v_ref" && sel.value && !sel.value.endsWith("_i2v"));
   if (!sel.dataset.wired) {
     sel.dataset.wired = "1";
     sel.addEventListener("change", () => {
       burstCandidatePicked = true;
+      const needsRef = sel.value.endsWith("_i2v");
+      toggleBurstReferenceUi(!needsRef);
     });
   }
+}
+
+function toggleBurstReferenceUi(t2vMode) {
+  const block = document.getElementById("burst-reference-block");
+  const hint = document.getElementById("burst-t2v-hint");
+  if (block) block.hidden = Boolean(t2vMode);
+  if (hint) hint.hidden = !t2vMode;
 }
 
 function parseBurstOverrides(raw, promptCount) {
@@ -912,7 +924,10 @@ function renderBurstDetail(detail) {
       `${manifest.clips_per_hour || 0} clips/hr`,
     ];
     if (manifest.stop_reason) parts.push(`stop: ${manifest.stop_reason}`);
-    if (!manifest.reference_loaders) parts.push("WARNING: workflow has no reference image loader");
+    if (manifest.conditioning === "i2v_ref" && !manifest.reference_loaders) {
+      parts.push("WARNING: I2V workflow has no reference image loader");
+    }
+    if (manifest.reference_ignored) parts.push("reference paths ignored (T2V)");
     status.textContent = parts.join(" · ");
   }
   const grid = document.getElementById("burst-prompt-grid");
