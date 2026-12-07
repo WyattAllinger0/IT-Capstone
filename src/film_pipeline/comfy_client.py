@@ -332,12 +332,18 @@ def execute_workflow(
     if track_gpu_peak:
         tracker = GpuMemoryPeakTracker()
         tracker.start()
+    from film_pipeline import comfy_pool
+
     try:
         queued = queue_prompt(workflow_copy, base_url=base)
+        comfy_pool.note_comfy_url_queued(base)
         prompt_id = queued.get("prompt_id")
         history = wait_for_history(
             prompt_id, base_url=base, timeout_s=timeout_s, poll_s=poll_s
         )
+    except Exception:
+        comfy_pool.abort_comfy_url_assignment(base)
+        raise
     finally:
         if tracker is not None:
             tracker.stop()
