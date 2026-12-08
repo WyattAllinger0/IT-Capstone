@@ -162,6 +162,26 @@ def _inject_filename_prefix(workflow: dict[str, Any], basename: str) -> dict[str
     return workflow
 
 
+def _inject_seed(workflow: dict[str, Any], seed: int) -> dict[str, Any]:
+    """Apply run seed to sampler nodes (seed and noise_seed).
+
+    Wan 2.2 T2V exports use KSamplerAdvanced with noise_seed, not seed. Dual-pass
+    graphs often disable add_noise on the second pass; leave those noise_seed values
+  untouched so continuation samplers keep working.
+    """
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        inputs = node.get("inputs")
+        if not isinstance(inputs, dict):
+            continue
+        if "seed" in inputs:
+            inputs["seed"] = seed
+        if "noise_seed" in inputs and inputs.get("add_noise") != "disable":
+            inputs["noise_seed"] = seed
+    return workflow
+
+
 def _inject_prompt(workflow: dict[str, Any], prompt: str) -> dict[str, Any]:
     """Prefer a positive prompt node (title contains 'Positive'), else first CLIP text node."""
     positive_id: str | None = None
@@ -321,12 +341,7 @@ def execute_workflow(
     if output_basename:
         workflow_copy = _inject_filename_prefix(workflow_copy, output_basename)
     if seed is not None:
-        for node in workflow_copy.values():
-            if isinstance(node, dict):
-                inputs = node.get("inputs")
-                if isinstance(inputs, dict) and "seed" in inputs:
-                    inputs["seed"] = seed
-                    break
+        workflow_copy = _inject_seed(workflow_copy, seed)
 
     tracker: GpuMemoryPeakTracker | None = None
     if track_gpu_peak:
