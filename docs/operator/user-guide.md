@@ -42,8 +42,6 @@ ssh -L 8787:127.0.0.1:8787 -L 8788:127.0.0.1:8788 USER@SPARK_HOST
 
 Then open **http://127.0.0.1:8787** on the Mac. To open Comfy’s UI for debugging, add `-L 8188:127.0.0.1:8188` and visit **http://127.0.0.1:8188**.
 
-**Optional:** Ollama (for “Plan + clip” and the **Film** tab) is not required for batch **Compare** runs.
-
 ---
 
 ## 2. ComfyUI workflows — models, settings, export, and Spark placement
@@ -293,8 +291,6 @@ Use this to try one prompt without a full model comparison.
 5. Click **Smoke generate**.
 6. Check the **Usage** tab for a new row; find the MP4 in Comfy’s `output/video` folder if needed.
 
-**Plan + clip** uses Ollama and is optional; it needs Ollama running and is separate from Phase 1 **Compare** batches.
-
 ### B. Model comparison batch — **Compare** tab
 
 This runs many clips automatically: each selected **model** × each prompt in a **prompt set**.
@@ -339,10 +335,6 @@ Each iteration is a **full new** Comfy job (not a refinement of the previous vid
 ### E. Manual splice — **Merge** tab
 
 Concatenate MP4s that already exist on the Spark (paths under the repo, `data/film-projects/`, or Comfy output). **Load from chain project** → **Load OK segments (in order)** is the usual path after a partial Chain regen. Requires **ffmpeg** on the server.
-
-### F. Multi-scene story (optional) — **Film** tab
-
-Requires Ollama. Flow: **Create project** → **Plan** → **Approve plan** → per-scene **Generate** → **Evaluate** → **Accept** or **Retry**. Separate from Chain long-form projects.
 
 ### If something fails
 

@@ -11,8 +11,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from film_pipeline import comfy_client, comparison, jobs, ollama_client, prompting, reporting
-from film_pipeline.agent import FilmController, OllamaUnavailableError
+from film_pipeline import comfy_client, comparison, jobs, prompting, reporting
 from film_pipeline.comparison import ComfyUnavailableError, comparison_execution_meta
 from film_pipeline.ledger import emit, emit_human_effort
 from film_pipeline.profiles import (
@@ -39,9 +38,6 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app = FastAPI(title="Film Workbench", version="0.1.0")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-
-_film = FilmController()
-
 
 @app.get("/")
 def index() -> FileResponse:
@@ -713,181 +709,6 @@ def api_job_stop(job_id: str) -> dict[str, Any]:
     }
 
 
-def _film_http_errors(exc: Exception) -> HTTPException:
-    if isinstance(exc, OllamaUnavailableError):
-        return HTTPException(status_code=502, detail=str(exc))
-    if isinstance(exc, ComfyUnavailableError):
-        return HTTPException(status_code=502, detail=str(exc))
-    if isinstance(exc, FileNotFoundError):
-        return HTTPException(status_code=404, detail=str(exc))
-    if isinstance(exc, ValueError):
-        return HTTPException(status_code=400, detail=str(exc))
-    if isinstance(exc, TimeoutError):
-        return HTTPException(status_code=504, detail=str(exc))
-    if isinstance(exc, httpx.HTTPError):
-        return HTTPException(status_code=502, detail=f"Upstream error: {exc}")
-    return HTTPException(status_code=500, detail=str(exc))
-
-
-class FilmProjectCreate(BaseModel):
-    title: str = Field(min_length=1)
-    concept: str = Field(min_length=1)
-    profile: str
-    tier: str
-    condition: Optional[str] = None
-    prompting_variant: Optional[str] = None
-
-
-class FilmStoryBibleUpdate(BaseModel):
-    logline: Optional[str] = None
-    tone: Optional[str] = None
-    visual_style: Optional[str] = None
-    characters: Optional[list[dict[str, Any]]] = None
-    constraints: Optional[list[str]] = None
-
-
-class FilmSceneDecision(BaseModel):
-    decision: str = Field(min_length=1)
-
-
-class FilmAsyncBody(BaseModel):
-    async_job: bool = False
-
-
-@app.get("/api/film/projects")
-def api_film_projects_list() -> dict[str, Any]:
-    return {"projects": _film.list_projects()}
-
-
-@app.post("/api/film/projects")
-def api_film_projects_create(body: FilmProjectCreate) -> dict[str, Any]:
-    allowed = {t.id for t in tiers_for_profile(body.profile)}
-    if body.tier not in allowed:
-        raise HTTPException(status_code=400, detail=f"Tier {body.tier} not allowed for profile {body.profile}")
-    try:
-        _validate_prompting_variant(body.prompting_variant)
-        project = _film.create_project(
-            title=body.title,
-            concept=body.concept,
-            profile=body.profile,
-            tier=body.tier,
-            condition=body.condition or "agentic",
-            prompting_variant=body.prompting_variant,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"project": project.model_dump()}
-
-
-@app.get("/api/film/projects/{project_id}")
-def api_film_project_get(project_id: str) -> dict[str, Any]:
-    try:
-        project = _film.get_project(project_id)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return {"project": project.model_dump()}
-
-
-@app.post("/api/film/projects/{project_id}/plan")
-def api_film_project_plan(project_id: str, body: FilmAsyncBody = FilmAsyncBody()) -> dict[str, Any]:
-    return _film_run_job(project_id, "plan", body.async_job, lambda: _film.plan(project_id).model_dump())
-
-
-@app.post("/api/film/projects/{project_id}/approve-plan")
-def api_film_project_approve_plan(project_id: str) -> dict[str, Any]:
-    try:
-        project = _film.approve_plan(project_id)
-    except (FileNotFoundError, ValueError) as exc:
-        raise _film_http_errors(exc) from exc
-    return {"project": project.model_dump()}
-
-
-@app.get("/api/film/projects/{project_id}/story-bible")
-def api_film_story_bible_get(project_id: str) -> dict[str, Any]:
-    try:
-        project = _film.get_project(project_id)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return {"story_bible": project.story_bible.model_dump()}
-
-
-@app.put("/api/film/projects/{project_id}/story-bible")
-def api_film_story_bible_put(project_id: str, body: FilmStoryBibleUpdate) -> dict[str, Any]:
-    patch = body.model_dump(exclude_none=True)
-    try:
-        project = _film.update_story_bible(project_id, patch)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return {"story_bible": project.story_bible.model_dump()}
-
-
-def _film_run_job(
-    project_id: str,
-    step: str,
-    async_job: bool,
-    fn: Any,
-) -> dict[str, Any]:
-    job_id = jobs.create_job(kind="film", meta={"project_id": project_id, "step": step})
-
-    def _execute() -> dict[str, Any]:
-        try:
-            return fn()
-        except Exception as exc:
-            raise exc
-
-    if async_job:
-        jobs.run_in_background(job_id, fn)
-        return {"job_id": job_id, "status": "running", "step": step}
-
-    try:
-        result = fn()
-        jobs.update_job(job_id, status="completed", result=result)
-        return {"job_id": job_id, "status": "completed", "step": step, "result": result}
-    except Exception as exc:
-        jobs.update_job(job_id, status="failed", error=str(exc))
-        raise _film_http_errors(exc) from exc
-
-
-@app.post("/api/film/projects/{project_id}/scenes/{scene_id}/generate")
-def api_film_scene_generate(
-    project_id: str,
-    scene_id: str,
-    body: FilmAsyncBody = FilmAsyncBody(),
-) -> dict[str, Any]:
-    return _film_run_job(
-        project_id,
-        "generate",
-        body.async_job,
-        lambda: _film.generate_scene(project_id, scene_id).model_dump(),
-    )
-
-
-@app.post("/api/film/projects/{project_id}/scenes/{scene_id}/evaluate")
-def api_film_scene_evaluate(
-    project_id: str,
-    scene_id: str,
-    body: FilmAsyncBody = FilmAsyncBody(),
-) -> dict[str, Any]:
-    return _film_run_job(
-        project_id,
-        "evaluate",
-        body.async_job,
-        lambda: _film.evaluate_scene(project_id, scene_id).model_dump(),
-    )
-
-
-@app.post("/api/film/projects/{project_id}/scenes/{scene_id}/decision")
-def api_film_scene_decision(project_id: str, scene_id: str, body: FilmSceneDecision) -> dict[str, Any]:
-    decision = body.decision.strip().lower()
-    if decision not in ("accept", "retry", "flag"):
-        raise HTTPException(status_code=400, detail="decision must be accept, retry, or flag")
-    try:
-        project = _film.apply_decision(project_id, scene_id, decision)  # type: ignore[arg-type]
-    except (FileNotFoundError, ValueError) as exc:
-        raise _film_http_errors(exc) from exc
-    return {"project": project.model_dump()}
-
-
 @app.get("/api/candidates")
 def api_candidates(profile: str) -> dict[str, Any]:
     candidates = candidates_for_profile(profile)
@@ -1216,18 +1037,6 @@ class SmokeRequest(BaseModel):
     model_candidate: Optional[str] = None
 
 
-class AgentRequest(BaseModel):
-    profile: str
-    tier: str
-    idea: str = Field(min_length=1)
-    seed: Optional[int] = None
-    condition: Optional[str] = None
-    scene_id: Optional[str] = None
-    attempt: Optional[int] = Field(default=None, ge=1)
-    prompting_variant: Optional[str] = None
-    model_candidate: Optional[str] = None
-
-
 @app.post("/api/generate/smoke")
 def api_generate_smoke(body: SmokeRequest) -> dict[str, Any]:
     allowed = {t.id for t in tiers_for_profile(body.profile)}
@@ -1246,37 +1055,6 @@ def api_generate_smoke(body: SmokeRequest) -> dict[str, Any]:
             prompting_variant=body.prompting_variant,
             model_candidate=body.model_candidate,
         )
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"ComfyUI error: {exc}") from exc
-    except TimeoutError as exc:
-        raise HTTPException(status_code=504, detail=str(exc)) from exc
-
-
-@app.post("/api/generate/agent")
-def api_generate_agent(body: AgentRequest) -> dict[str, Any]:
-    """Shortcut: plan + clip. Prefer Film tab project flow for multi-scene work."""
-    allowed = {t.id for t in tiers_for_profile(body.profile)}
-    if body.tier not in allowed:
-        raise HTTPException(status_code=400, detail=f"Tier {body.tier} not allowed for profile {body.profile}")
-    _validate_prompting_variant(body.prompting_variant)
-    try:
-        return _film.run_quick_agent(
-            profile=body.profile,
-            tier=body.tier,
-            idea=body.idea,
-            seed=body.seed,
-            condition=body.condition or "agentic",
-            scene_id=body.scene_id,
-            attempt=body.attempt,
-            prompting_variant=body.prompting_variant,
-            model_candidate=body.model_candidate,
-        )
-    except OllamaUnavailableError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    except ComfyUnavailableError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except httpx.HTTPError as exc:
@@ -1313,7 +1091,6 @@ def api_health() -> dict[str, Any]:
             comfy_ok = any(row.get("reachable") for row in pool_health)
     except OSError:
         pass
-    lm_ok = ollama_client.ping()
     from film_pipeline import frames as frames_mod
 
     return {
@@ -1322,7 +1099,6 @@ def api_health() -> dict[str, Any]:
         "comfyui": comfy_ok,
         "comfy_pool": pool_health,
         "comparison_execution": exec_meta,
-        "lm": lm_ok,
         "ffmpeg": frames_mod.ffmpeg_available(),
         "profile": settings.film_stack_profile,
         "summary": summary,

@@ -17,18 +17,13 @@ flow_stale_after_days: 21
 6. `ledger.emit` writes spool → POST Events API (`video_gen` row).
 7. UI refreshes usage table from central store.
 
-
-1. Operator enters story **idea** → **Plan + clip**.
-3. `ledger.emit` records `llm_call` tokens.
-4. Scene prompt fed to ComfyUI smoke path (Flow WB-1 step 5–7).
-
-## Flow WB-3 — Offline spool sync
+## Flow WB-2 — Offline spool sync
 
 1. Events API unreachable → events remain in `data/spool/pending/`.
 2. Operator runs `./scripts/sync-events.sh` when API is back.
 3. Server dedupes by `event_id`; spool files ACK only after 201/200 duplicate.
 
-## Flow WB-4 — Model comparison batch
+## Flow WB-3 — Model comparison batch
 
 **Roles:** operator (local Workbench; no auth gate).
 
@@ -53,7 +48,7 @@ flow_stale_after_days: 21
 
 **Code anchors:** `workbench/static/index.html` (`#panel-compare`, `#panel-chain` for long-form segments), `workbench/app.py` (`api_comparison_*`), `src/film_pipeline/comparison.py`, `src/film_pipeline/ledger.py` (`emit_model_comparison`), `src/film_pipeline/comfy_client.py`, `src/film_pipeline/jobs.py`.
 
-## Flow WB-5 — Chain segment run and resume
+## Flow WB-4 — Chain segment run and resume
 
 **Sunny path**
 
@@ -71,7 +66,7 @@ flow_stale_after_days: 21
 
 **Code anchors:** `workbench/static/app.js` (segment run handler), `workbench/app.py` (`api_film_segment_run`), `src/film_pipeline/segment_run.py`, `src/film_pipeline/segment_manifest.py`.
 
-## Flow WB-6 — Merge clips
+## Flow WB-5 — Merge clips
 
 **Sunny path**
 

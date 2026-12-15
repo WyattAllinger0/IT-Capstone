@@ -145,35 +145,6 @@ def emit_human_effort(
     )
 
 
-def emit_llm_call(
-    *,
-    host_profile: str | None = None,
-    model: str | None = None,
-    purpose: str | None = None,
-    prompt_tokens: int | None = None,
-    completion_tokens: int | None = None,
-    total_tokens: int | None = None,
-    outcome: str = "ok",
-    extra: dict[str, Any] | None = None,
-    **fields: Any,
-) -> dict[str, Any]:
-    meta = _pdf_metadata(**fields)
-    merged_extra: dict[str, Any] = dict(extra or {})
-    merged_extra.update(meta)
-    merged_extra.update({k: v for k, v in fields.items() if k not in PDF_METADATA_KEYS})
-    return emit(
-        "llm_call",
-        host_profile=host_profile,
-        model=model,
-        purpose=purpose,
-        prompt_tokens=prompt_tokens,
-        completion_tokens=completion_tokens,
-        total_tokens=total_tokens,
-        outcome=outcome,
-        extra=merged_extra,
-    )
-
-
 def emit(
     event_type: str,
     *,

@@ -59,13 +59,6 @@ $env:REPO_ROOT="."
 3. In ComfyUI, load the Wan 2.2 5B template, **Save (API Format)** → replace `workflows/wan22/ti2v_5b_smoke.json` in this repo.
 4. Set `COMFYUI_URL` in `.env` (use `ssh -L 8188:127.0.0.1:8188 user@lab-host` when driving remote ComfyUI from a Mac).
 
-## Ollama (agent mode)
-
-```bash
-ollama pull qwen2.5:7b
-```
-
-
 ## Health checks
 
 `GET /api/health` on the workbench (`:8787`) reports HTTP reachability only:
@@ -73,10 +66,9 @@ ollama pull qwen2.5:7b
 | Field | Meaning |
 |-------|---------|
 | `comfyui` | `GET {COMFYUI_URL}/system_stats` returned 200 |
-| `lm` | `GET {OLLAMA_URL}/api/tags` returned 200 |
 | `events_store` | Events API `/v1/health` returned 200 |
 
-No generation is required to validate Comfy or Ollama wiring.
+No generation is required to validate Comfy wiring.
 
 ## Comfy output paths in events
 
@@ -108,13 +100,11 @@ Exit code `0` means no pending files remain.
 
 Use this when running capstone A/B sessions (not automated by agents).
 
-1. **Prompting variants:** `config/prompting-variants.yaml` defines five PDF-aligned strategies. Workbench loads them on **Direct**, **Film**, and **Compare** (metadata on comparison events).
+1. **Prompting variants:** `config/prompting-variants.yaml` defines five PDF-aligned strategies. Workbench loads them on **Direct** and **Compare** (metadata on comparison events).
 2. **Scene ID convention:** Use one stable id per story beat (e.g. `capstone-s03`). For A/B, keep `scene_id` identical and change `prompting_variant` and/or `condition` between runs.
-3. **Conditions on emits:** `direct` (smoke), `agentic` (plan + clip / Film tab), `commercial` (external baseline tag), `comparison` (model batch). Usage table columns: condition, scene, candidate, variant.
+3. **Conditions on emits:** `direct` (smoke), `commercial` (external baseline tag), `comparison` (model batch). Usage table columns: condition, scene, candidate, variant.
 4. **Human effort:** Results → **Log human effort** → `POST /api/human-effort` (`human_effort` events). Confirm row appears in **Export report CSV**.
 5. **Rubric import (optional):** External viewer CSV with header matching `data/eval/rubric-scores.csv` → `POST /api/rubric/import` (append only).
-6. **Charts:** After tagged `video_gen` events exist, refresh **Results** → *Agentic vs direct* should split GPU seconds by condition (`agentic*` vs `direct`).
-
 ## Manual acceptance (operator)
 
 See [BUILD-workbench-phase1](../tickets/BUILD-workbench-phase1.md) section C2.

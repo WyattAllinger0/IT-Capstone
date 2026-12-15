@@ -61,12 +61,7 @@ function setTab(name) {
   if (name === "merge") {
     loadMergeTab().catch(console.error);
   }
-  if (name === "film") {
-    loadFilmTab().catch(console.error);
-  }
 }
-
-let activeFilmProjectId = null;
 
 document.querySelectorAll(".tab").forEach((btn) => {
   btn.addEventListener("click", () => setTab(btn.dataset.tab));
@@ -75,11 +70,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
 async function fillPromptingVariantSelects() {
   const data = await fetchJson("/api/prompting-variants");
   const defaultId = data.default_variant || "";
-  for (const selId of [
-    "prompting_variant",
-    "film-prompting-variant",
-    "compare-prompting-variant",
-  ]) {
+  for (const selId of ["prompting_variant", "compare-prompting-variant"]) {
     const sel = document.getElementById(selId);
     if (!sel) continue;
     const prev = sel.value;
@@ -89,7 +80,7 @@ async function fillPromptingVariantSelects() {
       const opt = document.createElement("option");
       opt.value = v.id;
       opt.textContent = v.label || v.id;
-      if (v.id === defaultId && (selId === "prompting_variant" || selId === "film-prompting-variant")) {
+      if (v.id === defaultId && selId === "prompting_variant") {
         opt.selected = true;
       }
       sel.appendChild(opt);
@@ -157,7 +148,7 @@ async function loadLedger() {
     fetchJson("/api/summary"),
   ]);
   document.getElementById("summary").textContent =
-    `Events: ${summary.total_events} | LLM tokens: ${summary.llm_total_tokens} | GPU s (video + compare): ${summary.video_gpu_seconds.toFixed(1)}`;
+    `Events: ${summary.total_events} | GPU s (video + compare): ${summary.video_gpu_seconds.toFixed(1)}`;
   const tbody = document.getElementById("ledger-body");
   tbody.innerHTML = "";
   for (const e of events.events || []) {
@@ -230,25 +221,6 @@ document.getElementById("btn-smoke").addEventListener("click", async () => {
   }
 });
 
-document.getElementById("btn-agent").addEventListener("click", async () => {
-  const out = document.getElementById("gen-out");
-  out.textContent = "Planning…";
-  try {
-    const data = await fetchJson("/api/generate/agent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...bodyBase(),
-        idea: document.getElementById("prompt").value,
-      }),
-    });
-    out.textContent = JSON.stringify(data, null, 2);
-    await loadLedger();
-  } catch (err) {
-    out.textContent = String(err);
-  }
-});
-
 function renderChart(chartId, series) {
   const emptyEl = document.getElementById(`empty-${chartId}`);
   const canvas = document.getElementById(`chart-${chartId}`);
@@ -273,7 +245,7 @@ function renderChart(chartId, series) {
     backgroundColor: fillColors[i % fillColors.length],
   }));
   chartInstances[chartId] = new Chart(canvas, {
-    type: chartId === "agentic_vs_direct" ? "bar" : "line",
+    type: "line",
     data: {
       labels: series.labels,
       datasets: datasets.length ? datasets : [{ label: "No data", data: [] }],
@@ -290,7 +262,7 @@ function renderChart(chartId, series) {
 }
 
 async function loadCharts() {
-  const charts = ["rubric_by_iteration", "agentic_vs_direct", "quality_cost_per_minute"];
+  const charts = ["rubric_by_iteration", "quality_cost_per_minute"];
   for (const chart of charts) {
     const series = await fetchJson(`/api/reports/series?chart=${encodeURIComponent(chart)}`);
     renderChart(chart, series);
@@ -1591,208 +1563,6 @@ document.getElementById("compare-rubric-form").addEventListener("submit", async 
   }
 });
 
-async function filmRunStep(url, asyncJob = true) {
-  const out = document.getElementById("film-status-out");
-  const data = await fetchJson(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ async_job: asyncJob }),
-  });
-  if (data.status === "running" && data.job_id) {
-    out.textContent = `Job ${data.job_id} (${data.step || "run"})…`;
-    const job = await pollJobUntilDone(data.job_id, (j) => {
-      out.textContent = `Job ${data.job_id}: ${j.status}…`;
-    });
-    if (job.status === "failed") {
-      throw new Error(job.error || "Job failed");
-    }
-    return job.result || job;
-  }
-  return data.result || data;
-}
-
-async function loadFilmTab() {
-  const filmProfile = document.getElementById("film-profile");
-  if (filmProfile.options.length === 0) {
-    const data = await fetchJson("/api/profiles");
-    filmProfile.innerHTML = "";
-    for (const p of data.profiles) {
-      const opt = document.createElement("option");
-      opt.value = p.id;
-      opt.textContent = p.label;
-      if (p.id === data.default_profile) opt.selected = true;
-      filmProfile.appendChild(opt);
-    }
-    filmProfile.addEventListener("change", loadFilmTiers);
-    await loadFilmTiers();
-  }
-  if (activeFilmProjectId) {
-    await refreshFilmProject();
-  }
-}
-
-async function loadFilmTiers() {
-  const profile = document.getElementById("film-profile").value;
-  const data = await fetchJson(`/api/models?profile=${encodeURIComponent(profile)}`);
-  const sel = document.getElementById("film-tier");
-  sel.innerHTML = "";
-  for (const t of data.tiers) {
-    const opt = document.createElement("option");
-    opt.value = t.id;
-    opt.textContent = t.label;
-    sel.appendChild(opt);
-  }
-}
-
-function renderFilmScenes(project) {
-  const box = document.getElementById("film-scenes");
-  box.innerHTML = "";
-  for (const scene of project.scenes || []) {
-    const div = document.createElement("div");
-    div.className = "scene-card";
-    div.innerHTML = `<strong>${scene.scene_id}</strong> — ${scene.title || ""} 
-      <span class="tag">${scene.status}</span> try ${scene.attempt}`;
-    const actions = document.createElement("div");
-    actions.className = "actions";
-    for (const [label, decision] of [
-      ["Generate", "generate"],
-      ["Evaluate", "evaluate"],
-      ["Accept", "accept"],
-      ["Retry", "retry"],
-      ["Flag", "flag"],
-    ]) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = label;
-      btn.addEventListener("click", () => filmSceneAction(scene.scene_id, decision));
-      actions.appendChild(btn);
-    }
-    div.appendChild(actions);
-    if (scene.last_error) {
-      const err = document.createElement("pre");
-      err.textContent = scene.last_error;
-      div.appendChild(err);
-    }
-    box.appendChild(div);
-  }
-}
-
-async function refreshFilmProject() {
-  if (!activeFilmProjectId) return;
-  const data = await fetchJson(`/api/film/projects/${encodeURIComponent(activeFilmProjectId)}`);
-  const project = data.project;
-  document.getElementById("film-status-out").textContent = JSON.stringify(
-    {
-      project_id: project.project_id,
-      status: project.status,
-      plan_approved: project.plan_approved,
-      scenes: project.scenes?.length,
-    },
-    null,
-    2,
-  );
-  document.getElementById("film-bible-logline").value = project.story_bible?.logline || "";
-  document.getElementById("film-bible-style").value = project.story_bible?.visual_style || "";
-  renderFilmScenes(project);
-}
-
-async function filmSceneAction(sceneId, action) {
-  const out = document.getElementById("film-status-out");
-  if (!activeFilmProjectId) {
-    out.textContent = "Create a project first.";
-    return;
-  }
-  try {
-    if (action === "generate") {
-      await filmRunStep(
-        `/api/film/projects/${encodeURIComponent(activeFilmProjectId)}/scenes/${encodeURIComponent(sceneId)}/generate`,
-      );
-    } else if (action === "evaluate") {
-      await filmRunStep(
-        `/api/film/projects/${encodeURIComponent(activeFilmProjectId)}/scenes/${encodeURIComponent(sceneId)}/evaluate`,
-      );
-    } else {
-      await fetchJson(
-        `/api/film/projects/${encodeURIComponent(activeFilmProjectId)}/scenes/${encodeURIComponent(sceneId)}/decision`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ decision: action }),
-        },
-      );
-    }
-    await refreshFilmProject();
-  } catch (err) {
-    out.textContent = String(err);
-  }
-}
-
-document.getElementById("btn-film-create").addEventListener("click", async () => {
-  const out = document.getElementById("film-status-out");
-  try {
-    const data = await fetchJson("/api/film/projects", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: document.getElementById("film-title").value || "Untitled",
-        concept: document.getElementById("film-concept").value,
-        profile: document.getElementById("film-profile").value,
-        tier: document.getElementById("film-tier").value,
-        condition: document.getElementById("film-condition").value,
-        prompting_variant: document.getElementById("film-prompting-variant").value || null,
-      }),
-    });
-    activeFilmProjectId = data.project.project_id;
-    out.textContent = `Created ${activeFilmProjectId}`;
-    await refreshFilmProject();
-  } catch (err) {
-    out.textContent = String(err);
-  }
-});
-
-document.getElementById("btn-film-plan").addEventListener("click", async () => {
-  const out = document.getElementById("film-status-out");
-  if (!activeFilmProjectId) {
-    out.textContent = "Create a project first.";
-    return;
-  }
-  try {
-    await filmRunStep(`/api/film/projects/${encodeURIComponent(activeFilmProjectId)}/plan`);
-    await refreshFilmProject();
-  } catch (err) {
-    out.textContent = String(err);
-  }
-});
-
-document.getElementById("btn-film-approve").addEventListener("click", async () => {
-  const out = document.getElementById("film-status-out");
-  if (!activeFilmProjectId) return;
-  try {
-    await fetchJson(`/api/film/projects/${encodeURIComponent(activeFilmProjectId)}/approve-plan`, {
-      method: "POST",
-    });
-    await refreshFilmProject();
-  } catch (err) {
-    out.textContent = String(err);
-  }
-});
-
-document.getElementById("btn-film-bible-save").addEventListener("click", async () => {
-  if (!activeFilmProjectId) return;
-  await fetchJson(`/api/film/projects/${encodeURIComponent(activeFilmProjectId)}/story-bible`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      logline: document.getElementById("film-bible-logline").value,
-      visual_style: document.getElementById("film-bible-style").value,
-    }),
-  });
-});
-
-document.getElementById("btn-film-refresh").addEventListener("click", () => {
-  refreshFilmProject().catch(console.error);
-});
-
 document.getElementById("human-effort-form")?.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const out = document.getElementById("human-effort-out");
@@ -1818,10 +1588,6 @@ document.getElementById("human-effort-form")?.addEventListener("submit", async (
 
 document.getElementById("btn-smoke").addEventListener("click", () => {
   document.getElementById("condition").value = "direct";
-}, { capture: true });
-
-document.getElementById("btn-agent").addEventListener("click", () => {
-  document.getElementById("condition").value = "agentic";
 }, { capture: true });
 
 setTab("direct");

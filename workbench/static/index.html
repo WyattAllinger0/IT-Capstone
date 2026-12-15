@@ -13,7 +13,6 @@
     <nav class="tabs" role="tablist">
       <button type="button" class="tab active" data-tab="direct" role="tab" aria-controls="panel-direct">Direct</button>
       <button type="button" class="tab" data-tab="usage" role="tab" aria-controls="panel-usage">Usage</button>
-      <button type="button" class="tab" data-tab="film" role="tab" aria-controls="panel-film">Film</button>
       <button type="button" class="tab" data-tab="compare" role="tab" aria-controls="panel-compare">Compare</button>
       <button type="button" class="tab" data-tab="chain" role="tab" aria-controls="panel-chain">Chain</button>
       <button type="button" class="tab" data-tab="burst" role="tab" aria-controls="panel-burst">Burst</button>
@@ -51,13 +50,12 @@
         <p class="hint">
           Use the same <strong>scene_id</strong> for A/B pairs (e.g. <code>capstone-s03</code>) and change
           <strong>prompting variant</strong> or <strong>condition</strong> between runs. Convention:
-          <code>{story-slug}-s{NN}</code> (film planner scene ids like <code>s01</code> work too).
+          <code>{story-slug}-s{NN}</code>.
         </p>
         <label>
           Condition
           <select id="condition">
-            <option value="direct">direct — smoke / no planner</option>
-            <option value="agentic">agentic — plan + clip</option>
+            <option value="direct">direct — smoke generate</option>
             <option value="commercial">commercial — external baseline tag</option>
             <option value="comparison">comparison — model batch tag</option>
           </select>
@@ -91,67 +89,8 @@
       </fieldset>
       <div class="actions">
         <button type="button" id="btn-smoke">Smoke generate</button>
-        <button type="button" id="btn-agent">Plan + clip (Ollama)</button>
       </div>
       <pre id="gen-out"></pre>
-    </section>
-  </div>
-
-  <div id="panel-film" class="tab-panel" role="tabpanel" hidden>
-    <section class="panel">
-      <h2>Film project (agentic)</h2>
-      <p class="hint">
-        Concept → plan (Ollama) → approve → per-scene generate (ComfyUI) → evaluate (VLM) → decision.
-        State lives under <code>data/film-projects/</code>.
-      </p>
-      <label>
-        Title
-        <input type="text" id="film-title" placeholder="Capstone short" />
-      </label>
-      <label>
-        Concept
-        <textarea id="film-concept" rows="2" placeholder="One-line story idea…"></textarea>
-      </label>
-      <label>
-        Host profile
-        <select id="film-profile"></select>
-      </label>
-      <label>
-        Wan tier
-        <select id="film-tier"></select>
-      </label>
-      <label>
-        Condition
-        <select id="film-condition">
-          <option value="agentic" selected>agentic</option>
-          <option value="direct">direct</option>
-          <option value="commercial">commercial</option>
-          <option value="comparison">comparison</option>
-        </select>
-      </label>
-      <label>
-        Prompting variant
-        <select id="film-prompting-variant">
-          <option value="">— default —</option>
-        </select>
-      </label>
-      <div class="actions">
-        <button type="button" id="btn-film-create">Create project</button>
-        <button type="button" id="btn-film-plan">Plan</button>
-        <button type="button" id="btn-film-approve">Approve plan</button>
-        <button type="button" id="btn-film-refresh">Refresh</button>
-      </div>
-      <pre id="film-status-out"></pre>
-    </section>
-    <section class="panel">
-      <h2>Story bible</h2>
-      <textarea id="film-bible-logline" rows="2" placeholder="Logline"></textarea>
-      <textarea id="film-bible-style" rows="2" placeholder="Visual style"></textarea>
-      <button type="button" id="btn-film-bible-save">Save bible</button>
-    </section>
-    <section class="panel">
-      <h2>Scenes</h2>
-      <div id="film-scenes"></div>
     </section>
   </div>
 
@@ -567,11 +506,6 @@
           <h3>Rubric by iteration</h3>
           <p class="empty-msg" id="empty-rubric_by_iteration" hidden>No rubric scores yet.</p>
           <canvas id="chart-rubric_by_iteration" height="180"></canvas>
-        </div>
-        <div class="chart-card">
-          <h3>Agentic vs direct (GPU s)</h3>
-          <p class="empty-msg" id="empty-agentic_vs_direct" hidden>No video_gen events yet.</p>
-          <canvas id="chart-agentic_vs_direct" height="180"></canvas>
         </div>
         <div class="chart-card">
           <h3>Quality vs cost proxy</h3>

@@ -48,7 +48,7 @@ Set in `.env`: `COMFYUI_URL`, `EVENTS_STORE_URL`, `EVENTS_API_KEY` (same key on 
 2. `uvicorn film_pipeline.events_server:app --host 127.0.0.1 --port 8788`
 3. `uvicorn workbench.app:app --host 127.0.0.1 --port 8787`
 
-Open http://127.0.0.1:8787 — health should show Comfy + events store reachable. **LLM (Ollama) is optional** for Compare. **ffmpeg** is optional unless using frame tools.
+Open http://127.0.0.1:8787 — health should show Comfy + events store reachable. **ffmpeg** is optional unless using frame tools or Merge.
 
 ### Metrics glossary
 
@@ -84,7 +84,7 @@ Long unattended batches on Spark (or any GPU host):
 - Planned run count: `prompts × samples × candidates` (shown in the UI before **Run prompt queue**).
 - Events use `prompt_set_id: custom_queue`. YAML prompt sets (`midterm`, etc.) are separate from the queue.
 
-**Not the same as:** Film tab **retry** (agent + new prompt after evaluate), Comfy **sampler steps** inside one workflow, or future **clip refine** (upload + I2V).
+**Not the same as:** Comfy **sampler steps** inside one workflow, or future **clip refine** (upload + I2V).
 
 ### Burst runs (Burst tab)
 
