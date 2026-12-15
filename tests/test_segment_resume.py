@@ -522,15 +522,11 @@ def test_resume_skips_trim_when_reference_already_trimmed(
     assert summary["segments"][2]["output_path"] == str(counted)
 
 
-def test_project_dir_rejects_dotdot(tmp_path: Path, monkeypatch) -> None:
-    from film_pipeline.agent import session_store
+def test_validate_project_id_slug_rejects_dotdot() -> None:
+    from film_pipeline.segment_manifest import SegmentResumeError, validate_project_id_slug
 
-    monkeypatch.setattr(session_store, "_projects_root", lambda: tmp_path)
-    with pytest.raises(FileNotFoundError):
-        session_store._project_dir("..")
-    with pytest.raises(FileNotFoundError):
-        session_store._project_dir("")
-    with pytest.raises(FileNotFoundError):
-        session_store._project_dir("a/b")
-    project_id = "123e4567-e89b-12d3-a456-426614174000"
-    assert session_store._project_dir(project_id) == tmp_path / project_id
+    with pytest.raises(SegmentResumeError):
+        validate_project_id_slug("..")
+    with pytest.raises(SegmentResumeError):
+        validate_project_id_slug("a/b")
+    validate_project_id_slug("capstone-chain-001")

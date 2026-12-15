@@ -10,17 +10,16 @@ from workbench.app import app
 def test_health_endpoint() -> None:
     client = TestClient(app)
     with patch("workbench.app.comfy_client.ping", return_value=False):
-        with patch("workbench.app.ollama_client.ping", return_value=True):
-            with patch("httpx.Client") as mock_client:
-                instance = mock_client.return_value.__enter__.return_value
-                instance.get.return_value.status_code = 200
-                resp = client.get("/api/health")
+        with patch("httpx.Client") as mock_client:
+            instance = mock_client.return_value.__enter__.return_value
+            instance.get.return_value.status_code = 200
+            resp = client.get("/api/health")
     assert resp.status_code == 200
     body = resp.json()
     assert body["workbench"] == "ok"
     assert body["events_store"] is True
     assert body["comfyui"] is False
-    assert body["lm"] is True
+    assert "lm" not in body
 
 
 def test_candidates_endpoint() -> None:

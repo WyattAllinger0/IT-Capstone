@@ -10,7 +10,7 @@
 
 - id: J-P0-WB-001 | name: Workbench smoke generate + central event | roles: operator | automated: partial (API tests) | tests: tests/test_events_dedup.py, manual UI | sunny: ComfyUI up, workflow exported | rainy: missing workflow file → 400
 - id: J-P0-WB-002 | name: Spool sync without duplicate events | roles: operator | automated: tests/test_spool_ack.py | tests: sync-events.sh | sunny: API returns 201 then 200 duplicate on retry | rainy: pending spool until sync
-- id: J-P0-WB-003 | name: Agent generate with Kulla off | roles: operator | automated: manual | tests: — | sunny: Ollama returns plan + ComfyUI clip + llm_call event | rainy: Ollama down → 502
+- id: J-P0-WB-003 | name: Agent generate (removed) | roles: — | automated: retired | tests: — | sunny: — | rainy: — | note: Film tab and Plan + clip removed from workbench
 - id: J-P0-WB-004 | name: Model comparison batch (Compare tab) | roles: operator | automated: partial (pytest mocks Comfy; no GPU in CI) | tests: tests/test_comparison.py, manual Compare + Usage | sunny: Comfy up, prompts/candidates configured → model_comparison events with timing | rainy: invalid candidate → 400; Comfy down → 502; results fetch when events store down → 502
 
 ## P1 journeys
